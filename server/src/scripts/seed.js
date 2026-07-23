@@ -260,8 +260,12 @@ async function ensureUser({ name, email, role, password }) {
   return u;
 }
 
-async function run() {
-  await connectDB();
+/**
+ * Seed the database using the CURRENT mongoose connection (does not connect or
+ * disconnect). Reused by both the CLI runner below and the one-time bootstrap
+ * HTTP endpoint, so it must be side-effect-free w.r.t. the connection.
+ */
+export async function seedDatabase() {
   console.log("[seed] Wiping destinations & packages…");
   await Package.deleteMany({});
   await Destination.deleteMany({});
@@ -289,6 +293,13 @@ async function run() {
   await Faq.insertMany(faqSeed);
 
   console.log(`[seed] Done. env=${env.nodeEnv}`);
+  return { ok: true };
+}
+
+/** CLI runner: connects, seeds, disconnects. Used by `npm run seed`. */
+async function runCli() {
+  await connectDB();
+  await seedDatabase();
   await mongoose.disconnect();
   process.exit(0);
 }
@@ -408,7 +419,12 @@ const faqSeed = [
   { order: 6, question: "Do you accommodate senior citizens with mobility needs?", answer: "Yes. We offer wheelchair support, ground-floor rooms and shorter darshan routes for senior pilgrims. Mention any medical needs at the time of booking." },
 ];
 
-run().catch((err) => {
-  console.error("[seed] failed:", err);
-  process.exit(1);
-});
+// Only auto-run when invoked directly (`node src/scripts/seed.js`), NOT when
+// imported by the bootstrap endpoint.
+const invokedDirectly = process.argv[1] && process.argv[1].includes("seed.js");
+if (invokedDirectly) {
+  runCli().catch((err) => {
+    console.error("[seed] failed:", err);
+    process.exit(1);
+  });
+}

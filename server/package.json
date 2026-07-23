@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "seed": "node src/scripts/seed.js"
+    "seed": "node src/scripts/seed.js",
+    "set-password": "node src/scripts/setPassword.js"
   },
   "engines": {
     "node": ">=18.17"

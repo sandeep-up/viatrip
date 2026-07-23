@@ -15,9 +15,41 @@ const app = express();
 // --- Security & infra middleware ---
 app.set("trust proxy", 1);
 app.use(helmet());
+
+/**
+ * CORS: allow the frontend origin(s). We accept, in order of preference:
+ *   1. Any exact origin listed in CLIENT_URL (comma-separated), trailing slash
+ *      tolerant — this is where you'll add your custom domain later.
+ *   2. Any Vercel deployment of this project (`viatrip*.vercel.app`), so the
+ *      production URL AND preview deploys work without extra config.
+ *   3. localhost (any port) for local development.
+ * Requests with no Origin header (curl, health checks, server-to-server) pass.
+ */
+const allowedOrigins = env.clientUrl
+  .split(",")
+  .map((s) => s.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // non-browser client
+  const normalized = origin.replace(/\/+$/, "");
+  if (allowedOrigins.includes(normalized)) return true;
+
+  let host;
+  try {
+    host = new URL(normalized).hostname;
+  } catch {
+    return false;
+  }
+  if (/^viatrip[a-z0-9-]*\.vercel\.app$/i.test(host)) return true; // this project on Vercel
+  if (host === "localhost" || host === "127.0.0.1") return true;   // local dev
+  return false;
+}
+
 app.use(
   cors({
-    origin: env.clientUrl.split(",").map((s) => s.trim()),
+    origin: (origin, cb) =>
+      isAllowedOrigin(origin) ? cb(null, true) : cb(new Error(`CORS blocked: ${origin}`)),
     credentials: true,
   })
 );
