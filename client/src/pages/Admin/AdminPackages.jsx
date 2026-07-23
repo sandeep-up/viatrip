@@ -21,6 +21,7 @@ const emptyDraft = {
   nights: 2,
   price: 0,
   originalPrice: 0,
+  priceOnRequest: false,
   badge: "",
   inclusions: [],
   exclusions: [],
@@ -46,7 +47,18 @@ function AdminPackages() {
   }, []);
 
   const startNew = () => setEditing({ mode: "new", draft: { ...emptyDraft } });
-  const startEdit = (p) => setEditing({ mode: "edit", draft: { ...p, destinations: p.destinations?.map((d) => d._id || d) || [] } });
+
+  // Fetch the FULL package (list rows don't include the `destinations` link),
+  // so editing preserves — rather than wipes — which cities it belongs to.
+  const startEdit = async (p) => {
+    try {
+      const full = await packagesApi.bySlug(p.slug);
+      const destIds = (full.destinations || []).map((d) => (typeof d === "object" ? d._id : d));
+      setEditing({ mode: "edit", draft: { ...full, destinations: destIds } });
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not load package for editing");
+    }
+  };
 
   const archive = async (p) => {
     if (!confirm(`Archive "${p.title}"?`)) return;
@@ -231,6 +243,16 @@ function PackageForm({ editing, destinations, onCancel, onSaved }) {
               className="h-4 w-4 rounded"
             />
             Featured on the home page
+          </label>
+
+          <label className="flex items-center gap-2 text-sm text-ink-900">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.priceOnRequest)}
+              onChange={(e) => patch("priceOnRequest", e.target.checked)}
+              className="h-4 w-4 rounded"
+            />
+            Customizable / price on request (hides fixed price, shows “Request a Quote”)
           </label>
 
           <div>
