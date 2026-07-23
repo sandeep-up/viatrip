@@ -1,0 +1,414 @@
+/**
+ * Seed the database with destinations + packages + an admin user.
+ *
+ * Content is inlined here (mirrors the client-side data files) so the
+ * server has no cross-boundary import into the client bundle. Update this
+ * file whenever new destinations or packages are added client-side.
+ *
+ * Usage:
+ *   npm run seed
+ */
+import env from "../config/env.js";
+import { connectDB } from "../config/db.js";
+import mongoose from "mongoose";
+
+import Destination from "../models/Destination.js";
+import Package from "../models/Package.js";
+import User from "../models/User.js";
+import SiteContent from "../models/SiteContent.js";
+import Faq from "../models/Faq.js";
+
+const PLACEHOLDER = "https://placehold.co/1200x800/E77817/FBF6EC?text=ViaTrip";
+
+const destinationsSeed = [
+  {
+    slug: "varanasi",
+    name: "Varanasi",
+    state: "Uttar Pradesh",
+    tagline: "The Eternal City on the Ganges",
+    summary: "Kashi Vishwanath, Ganga Aarti and the sacred ghats.",
+    heroImageUrl: PLACEHOLDER,
+    highlights: ["Kashi Vishwanath", "Ganga Aarti", "Sarnath", "Sunrise boat ride"],
+    intro: ["Older than history, older than tradition — Varanasi sits on a curve of the Ganga where sunrise turns the ghats gold."],
+    placesToVisit: [
+      { name: "Dashashwamedh Ghat", body: "Home of the evening Ganga Aarti." },
+      { name: "Assi Ghat", body: "Calm ghat, perfect for sunrise." },
+    ],
+    temples: [
+      { name: "Kashi Vishwanath Temple", note: "One of the twelve Jyotirlingas." },
+      { name: "Sankat Mochan Hanuman Temple", note: "Founded by Tulsidas." },
+    ],
+    mapEmbedUrl: "https://www.google.com/maps?q=Varanasi,India&output=embed",
+    bestTimeToVisit: "October to March",
+    gettingThere: "Lal Bahadur Shastri Airport (VNS)",
+    tips: ["Attend the sunrise boat ride.", "Wear modest clothing at temples."],
+    startingFromPrice: 8999,
+    typicalDuration: "3 Days · 2 Nights",
+    rating: 4.9,
+    reviewCount: 1284,
+    displayOrder: 1,
+  },
+  {
+    slug: "ayodhya",
+    name: "Ayodhya",
+    state: "Uttar Pradesh",
+    tagline: "Birthplace of Lord Rama",
+    summary: "Ram Mandir, Hanuman Garhi, Saryu Ghat.",
+    heroImageUrl: PLACEHOLDER,
+    highlights: ["Ram Mandir", "Hanuman Garhi", "Saryu Aarti", "Kanak Bhawan"],
+    intro: ["Ayodhya, the eternal city of Lord Rama, is one of India's most sacred pilgrimage centres."],
+    placesToVisit: [{ name: "Ram Ki Paidi", body: "Riverside steps for mass aartis." }],
+    temples: [
+      { name: "Shri Ram Janmabhoomi Mandir", note: "The grand temple at Lord Rama's birthplace." },
+      { name: "Hanuman Garhi", note: "76 steps up to a hilltop shrine." },
+    ],
+    mapEmbedUrl: "https://www.google.com/maps?q=Ayodhya,India&output=embed",
+    bestTimeToVisit: "October to March",
+    gettingThere: "Maharshi Valmiki Airport (AYJ)",
+    tips: ["Book VIP darshan in advance."],
+    startingFromPrice: 9499,
+    typicalDuration: "3 Days · 2 Nights",
+    rating: 4.9,
+    reviewCount: 962,
+    displayOrder: 2,
+  },
+  {
+    slug: "prayagraj",
+    name: "Prayagraj",
+    state: "Uttar Pradesh",
+    tagline: "The Sangam of Three Sacred Rivers",
+    summary: "Triveni Sangam, Akshayavat, Bade Hanuman Ji.",
+    heroImageUrl: PLACEHOLDER,
+    highlights: ["Triveni Sangam", "Akshayavat", "Bade Hanuman Ji", "Anand Bhavan"],
+    intro: ["Home to the Triveni Sangam — where the Ganga, Yamuna and mystical Saraswati meet."],
+    placesToVisit: [{ name: "Triveni Sangam", body: "Sacred confluence." }],
+    temples: [{ name: "Bade Hanuman Ji", note: "A reclining Hanuman idol, unique in India." }],
+    mapEmbedUrl: "https://www.google.com/maps?q=Prayagraj,India&output=embed",
+    bestTimeToVisit: "November to February",
+    gettingThere: "Prayagraj Airport (IXD)",
+    tips: ["Carry dry clothes for the snan."],
+    startingFromPrice: 7999,
+    typicalDuration: "2 Days · 1 Night",
+    rating: 4.8,
+    reviewCount: 741,
+    displayOrder: 3,
+  },
+  {
+    slug: "mathura",
+    name: "Mathura",
+    state: "Uttar Pradesh",
+    tagline: "Birthplace of Lord Krishna",
+    summary: "Krishna Janmabhoomi, Dwarkadhish, Vishram Ghat.",
+    heroImageUrl: PLACEHOLDER,
+    highlights: ["Krishna Janmabhoomi", "Dwarkadhish", "Vishram Ghat", "Govardhan"],
+    intro: ["Birthplace of Lord Krishna and one of the seven holiest cities of Hinduism."],
+    placesToVisit: [{ name: "Vishram Ghat", body: "The main ghat on the Yamuna." }],
+    temples: [{ name: "Shri Krishna Janmabhoomi", note: "Krishna's birthplace." }],
+    mapEmbedUrl: "https://www.google.com/maps?q=Mathura,India&output=embed",
+    bestTimeToVisit: "October to March",
+    gettingThere: "Kheria Airport, Agra (~60 km)",
+    tips: ["Combine with Vrindavan — only 12 km apart."],
+    startingFromPrice: 6999,
+    typicalDuration: "2 Days · 1 Night",
+    rating: 4.8,
+    reviewCount: 813,
+    displayOrder: 4,
+  },
+  {
+    slug: "vrindavan",
+    name: "Vrindavan",
+    state: "Uttar Pradesh",
+    tagline: "The Land of Radha and Krishna",
+    summary: "Banke Bihari, Prem Mandir, ISKCON, Nidhivan.",
+    heroImageUrl: PLACEHOLDER,
+    highlights: ["Banke Bihari", "Prem Mandir", "ISKCON", "Nidhivan"],
+    intro: ["Where Krishna spent his childhood — a town alive with music and devotion."],
+    placesToVisit: [{ name: "Nidhivan", body: "The site of Krishna's raas leela." }],
+    temples: [{ name: "Banke Bihari Temple", note: "The most visited temple in Vrindavan." }],
+    mapEmbedUrl: "https://www.google.com/maps?q=Vrindavan,India&output=embed",
+    bestTimeToVisit: "October to March",
+    gettingThere: "IGI Delhi (~150 km)",
+    tips: ["Prem Mandir looks magical after sunset."],
+    startingFromPrice: 7499,
+    typicalDuration: "2 Days · 1 Night",
+    rating: 4.9,
+    reviewCount: 1105,
+    displayOrder: 5,
+  },
+];
+
+const packagesSeed = (destMap) => [
+  {
+    slug: "varanasi-classic",
+    title: "Varanasi Classic Darshan",
+    destinations: [destMap.varanasi],
+    heroImageUrl: PLACEHOLDER,
+    summary: "Kashi Vishwanath darshan, sunrise Ganga boat ride and evening aarti.",
+    highlights: ["Kashi Vishwanath VIP darshan", "Sunrise boat ride", "Ganga Aarti reserved seating", "Sarnath tour"],
+    duration: "3 Days · 2 Nights",
+    nights: 2,
+    price: 8999,
+    originalPrice: 11999,
+    badge: "Bestseller",
+    inclusions: ["2 nights hotel", "Breakfast & dinner", "AC vehicle", "Temple guide"],
+    exclusions: ["Flights", "Camera fees", "Personal expenses"],
+    itinerary: [
+      { day: 1, title: "Arrival & Ganga Aarti",     body: "Airport pickup and reserved-seat Ganga Aarti." },
+      { day: 2, title: "Kashi Vishwanath & Sarnath",body: "VIP darshan and Sarnath tour." },
+      { day: 3, title: "Walk & Departure",           body: "Guided old-city walk and drop." },
+    ],
+    hotels: [{ name: "Ganges Retreat", stars: 3, city: "Varanasi" }],
+    meals: "Breakfast + Dinner",
+    transportation: "AC sedan / SUV",
+    isFeatured: true,
+    rating: 4.9,
+    reviewCount: 428,
+  },
+  {
+    slug: "ayodhya-darshan",
+    title: "Ayodhya Ram Mandir Yatra",
+    destinations: [destMap.ayodhya],
+    heroImageUrl: PLACEHOLDER,
+    summary: "A soulful trail through the birthplace of Lord Rama.",
+    highlights: ["Ram Janmabhoomi", "Hanuman Garhi", "Saryu Aarti", "Old-city walk"],
+    duration: "3 Days · 2 Nights",
+    nights: 2,
+    price: 9499,
+    originalPrice: 12499,
+    badge: "New",
+    inclusions: ["2 nights hotel", "Breakfast & dinner", "AC vehicle", "Local pandit"],
+    exclusions: ["Flights", "Personal shopping"],
+    itinerary: [
+      { day: 1, title: "Arrival & Saryu Aarti",  body: "Check-in and evening aarti." },
+      { day: 2, title: "Ram Janmabhoomi Circuit",body: "Ram Mandir, Hanuman Garhi, Kanak Bhawan." },
+      { day: 3, title: "Nageshwarnath & Drop",   body: "Morning darshan and drop." },
+    ],
+    hotels: [{ name: "Saryu Residency", stars: 3, city: "Ayodhya" }],
+    meals: "Breakfast + Dinner",
+    transportation: "AC sedan / SUV",
+    isFeatured: true,
+    rating: 4.9,
+    reviewCount: 312,
+  },
+  {
+    slug: "triveni-sangam",
+    title: "Prayagraj Triveni Sangam",
+    destinations: [destMap.prayagraj],
+    heroImageUrl: PLACEHOLDER,
+    summary: "A holy dip at the confluence of the Ganga, Yamuna and mystical Saraswati.",
+    highlights: ["Sangam boat ride", "Snan with pandit", "Akshayavat", "Bade Hanuman Ji"],
+    duration: "2 Days · 1 Night",
+    nights: 1,
+    price: 6499,
+    originalPrice: 8499,
+    inclusions: ["1 night hotel", "Breakfast", "AC vehicle & boat", "Pandit"],
+    exclusions: ["Flights", "Personal expenses"],
+    itinerary: [
+      { day: 1, title: "Sangam Snan & Temples", body: "Boat to Triveni, snan, Bade Hanuman Ji." },
+      { day: 2, title: "Anand Bhavan & Drop",   body: "Morning tour and drop." },
+    ],
+    hotels: [{ name: "Prayag Residency", stars: 3, city: "Prayagraj" }],
+    meals: "Breakfast",
+    transportation: "AC sedan / SUV",
+    isFeatured: false,
+    rating: 4.8,
+    reviewCount: 214,
+  },
+  {
+    slug: "braj-parikrama",
+    title: "Braj Parikrama — Mathura & Vrindavan",
+    destinations: [destMap.mathura, destMap.vrindavan],
+    heroImageUrl: PLACEHOLDER,
+    summary: "Four-day yatra across Mathura, Vrindavan, Govardhan and Barsana.",
+    highlights: ["Krishna Janmabhoomi", "Banke Bihari & Prem Mandir", "Govardhan Parikrama", "Barsana"],
+    duration: "4 Days · 3 Nights",
+    nights: 3,
+    price: 12999,
+    originalPrice: 16999,
+    badge: "Popular",
+    inclusions: ["3 nights hotel", "Breakfast & dinner", "AC vehicle", "Local guide"],
+    exclusions: ["Flights", "Personal expenses"],
+    itinerary: [
+      { day: 1, title: "Arrive Mathura",      body: "Airport pickup and Vishram Ghat aarti." },
+      { day: 2, title: "Mathura Temples",     body: "Krishna Janmabhoomi, Dwarkadhish, Gokul." },
+      { day: 3, title: "Vrindavan Deep Dive", body: "Banke Bihari, Prem Mandir, ISKCON, Nidhivan." },
+      { day: 4, title: "Govardhan & Barsana", body: "Parikrama drive and Barsana." },
+    ],
+    hotels: [
+      { name: "Brij Vasundhara",           stars: 3, city: "Mathura" },
+      { name: "Nidhi Van Sarovar Portico", stars: 4, city: "Vrindavan" },
+    ],
+    meals: "Breakfast + Dinner",
+    transportation: "AC SUV / Tempo Traveller",
+    isFeatured: true,
+    rating: 4.9,
+    reviewCount: 561,
+  },
+];
+
+/** Create a staff user if one with that email doesn't already exist. */
+async function ensureUser({ name, email, role, password }) {
+  const existing = await User.findOne({ email });
+  if (existing) {
+    console.log(`[seed] ${role} already exists → ${email} (skipping)`);
+    return existing;
+  }
+  const u = new User({ name, email, role, emailVerified: true });
+  await u.setPassword(password);
+  await u.save();
+  console.log(`[seed] ${role} created → ${email} / ${password}`);
+  return u;
+}
+
+async function run() {
+  await connectDB();
+  console.log("[seed] Wiping destinations & packages…");
+  await Package.deleteMany({});
+  await Destination.deleteMany({});
+
+  console.log("[seed] Inserting destinations…");
+  const destDocs = await Destination.insertMany(destinationsSeed);
+  const destMap = Object.fromEntries(destDocs.map((d) => [d.slug, d._id]));
+
+  console.log("[seed] Inserting packages…");
+  await Package.insertMany(packagesSeed(destMap));
+
+  console.log("[seed] Ensuring staff accounts…");
+  await ensureUser({ name: "ViaTrip Admin",   email: "admin@viatrip.in",   role: "admin",   password: "ChangeMe@123" });
+  await ensureUser({ name: "ViaTrip Manager", email: "manager@viatrip.in", role: "manager", password: "ChangeMe@123" });
+
+  console.log("[seed] Seeding site content (hero, company info, footer)…");
+  await SiteContent.updateOne(
+    { key: "singleton" },
+    { $set: siteContentSeed },
+    { upsert: true }
+  );
+
+  console.log("[seed] Seeding FAQs…");
+  await Faq.deleteMany({});
+  await Faq.insertMany(faqSeed);
+
+  console.log(`[seed] Done. env=${env.nodeEnv}`);
+  await mongoose.disconnect();
+  process.exit(0);
+}
+
+// ---------------------------------------------------------------------------
+// Site content — mirrors the old client config/data files. Edit here for the
+// initial seed; after that, manage everything via the admin panel.
+// ---------------------------------------------------------------------------
+const siteContentSeed = {
+  key: "singleton",
+  brand: {
+    name: "ViaTrip",
+    tagline: "Sacred Journeys, Curated with Devotion",
+    description: "Premium pilgrimage tours across India's most sacred destinations.",
+    logoUrl: "",
+    faviconUrl: "",
+  },
+  hero: {
+    backgroundUrl: PLACEHOLDER,
+    eyebrow: "Experience the Divine",
+    headlineLead: "Begin Your",
+    headlineAccent: "Sacred Journey",
+    subtitle:
+      "Explore the timeless beauty of Varanasi, Ayodhya, Prayagraj, Mathura and Vrindavan with carefully curated pilgrimage experiences designed for comfort, spirituality and unforgettable memories.",
+    primaryCta: { label: "Explore Packages", href: "/packages" },
+    secondaryCta: { label: "Talk to an Expert", href: "/contact" },
+    searchDestinations: [
+      { value: "varanasi", label: "Varanasi" },
+      { value: "ayodhya", label: "Ayodhya" },
+      { value: "prayagraj", label: "Prayagraj" },
+      { value: "mathura", label: "Mathura" },
+      { value: "vrindavan", label: "Vrindavan" },
+    ],
+    searchDurations: [
+      { value: "2-3", label: "2 – 3 Days" },
+      { value: "4-5", label: "4 – 5 Days" },
+      { value: "6-8", label: "6 – 8 Days" },
+      { value: "9+", label: "9+ Days" },
+    ],
+  },
+  stats: [
+    { value: "25K+", label: "Happy Pilgrims" },
+    { value: "5", label: "Sacred Cities" },
+    { value: "50+", label: "Curated Packages" },
+    { value: "4.9", label: "Average Rating" },
+  ],
+  contact: {
+    phone: "+91 98765 43210",
+    phoneHref: "tel:+919876543210",
+    email: "hello@viatrip.in",
+    emailHref: "mailto:hello@viatrip.in",
+    whatsapp: "+91 98765 43210",
+    whatsappHref: "https://wa.me/919876543210",
+    address: {
+      line1: "3rd Floor, Sacred Tower",
+      line2: "Assi Ghat Road",
+      city: "Varanasi",
+      state: "Uttar Pradesh",
+      pincode: "221005",
+      country: "India",
+    },
+    hours: "Mon – Sat · 9:00 AM to 8:00 PM IST",
+    mapEmbedUrl: "https://www.google.com/maps?q=Varanasi,India&output=embed",
+  },
+  socials: {
+    instagram: "https://instagram.com/viatrip",
+    facebook: "https://facebook.com/viatrip",
+    youtube: "https://youtube.com/@viatrip",
+    twitter: "https://twitter.com/viatrip",
+    whatsapp: "https://wa.me/919876543210",
+  },
+  footer: {
+    intro:
+      "ViaTrip curates premium pilgrimage journeys across India's most sacred destinations, blending devotion with modern comfort.",
+    columns: [
+      {
+        title: "Explore",
+        links: [
+          { label: "Destinations", to: "/destinations" },
+          { label: "Packages", to: "/packages" },
+          { label: "Gallery", to: "/gallery" },
+          { label: "About Us", to: "/about" },
+        ],
+      },
+      {
+        title: "Company",
+        links: [
+          { label: "Contact", to: "/contact" },
+          { label: "Blog", to: "/blog" },
+          { label: "Careers", to: "/careers" },
+        ],
+      },
+      {
+        title: "Support",
+        links: [
+          { label: "Help Center", to: "/help" },
+          { label: "Booking Policy", to: "/policies/booking" },
+          { label: "Cancellation & Refunds", to: "/policies/refunds" },
+          { label: "Privacy Policy", to: "/policies/privacy" },
+        ],
+      },
+    ],
+    payments: ["Visa", "Mastercard", "UPI", "RuPay", "Razorpay"],
+  },
+  legal: {
+    entity: "ViaTrip Journeys Pvt. Ltd.",
+    gstin: "09AABCV1234A1Z5",
+  },
+};
+
+const faqSeed = [
+  { order: 1, question: "Are VIP darshan slots really guaranteed?", answer: "Yes. We coordinate directly with temple trusts for reserved darshan windows. If a temple is closed on your travel day due to a religious event, we reschedule your visit at no extra cost." },
+  { order: 2, question: "Is the food strictly vegetarian?", answer: "Every stay and restaurant on our itineraries is pure vegetarian. Sattvic and Jain meal preferences can be requested during booking." },
+  { order: 3, question: "Can I customise the itinerary?", answer: "Absolutely. Every package can be tailored — extra days, additional temples, private vehicle upgrades or family-only groups. Talk to our yatra advisor after booking." },
+  { order: 4, question: "What is the cancellation policy?", answer: "Free cancellation up to 15 days before departure with a full refund. 50% refund between 14 and 7 days. No refund within 7 days of the yatra start date." },
+  { order: 5, question: "How do I pay?", answer: "We use Razorpay for all payments — UPI, cards, netbanking, wallets and EMI are all supported. A 25% advance secures your booking; the balance is due 15 days before departure." },
+  { order: 6, question: "Do you accommodate senior citizens with mobility needs?", answer: "Yes. We offer wheelchair support, ground-floor rooms and shorter darshan routes for senior pilgrims. Mention any medical needs at the time of booking." },
+];
+
+run().catch((err) => {
+  console.error("[seed] failed:", err);
+  process.exit(1);
+});

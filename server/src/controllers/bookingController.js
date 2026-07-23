@@ -1,0 +1,192 @@
+import asyncHandler from "../utils/asyncHandler.js";
+import ApiError from "../utils/ApiError.js";
+import { ok } from "../utils/ApiResponse.js";
+
+import Booking from "../models/Booking.js";
+import Package from "../models/Package.js";
+import User from "../models/User.js";
+
+import {
+  createOrder,
+  verifySignature,
+  publicKey,
+} from "../services/razorpayService.js";
+
+/**
+ * Create a booking + Razorpay order in one call. The booking is saved with
+ * `status: pending_payment` — the client then opens Razorpay checkout and
+ * calls `POST /bookings/verify` on success.
+ */
+export const createBooking = asyncHandler(async (req, res) => {
+  const { packageId, travelDate, passengers, contact, notes } = req.body;
+
+  const pkg = await Package.findById(packageId);
+  if (!pkg || !pkg.isActive) throw ApiError.notFound("Package not available");
+
+  const subtotal = pkg.price * passengers.length;
+  const taxes = Math.round(subtotal * 0.05); // 5% GST placeholder
+  const total = subtotal + taxes;
+
+  const booking = await Booking.create({
+    user: req.user._id,
+    package: pkg._id,
+    travelDate,
+    passengers,
+    contact,
+    notes,
+    priceSnapshot: {
+      pricePerPerson: pkg.price,
+      passengers: passengers.length,
+      subtotal,
+      taxes,
+      total,
+      currency: pkg.currency || "INR",
+    },
+  });
+
+  const order = await createOrder({
+    amountInPaise: total * 100,
+    currency: booking.priceSnapshot.currency,
+    receipt: booking.reference,
+    notes: {
+      bookingId: booking._id.toString(),
+      packageSlug: pkg.slug,
+    },
+  });
+
+  booking.payment.orderId = order.id;
+  await booking.save();
+
+  res.status(201).json(
+    ok({
+      booking,
+      razorpay: {
+        keyId: publicKey(),
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+      },
+    }, "Booking initiated")
+  );
+});
+
+/**
+ * Verify Razorpay signature and confirm the booking.
+ * If verification fails the booking is left as pending_payment so the user
+ * can retry — we do NOT mark it failed on a single signature mismatch.
+ */
+export const verifyPayment = asyncHandler(async (req, res) => {
+  const {
+    bookingId,
+    razorpay_order_id: orderId,
+    razorpay_payment_id: paymentId,
+    razorpay_signature: signature,
+  } = req.body;
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) throw ApiError.notFound("Booking not found");
+  if (booking.user.toString() !== req.user._id.toString()) {
+    throw ApiError.forbidden();
+  }
+  if (booking.payment.orderId !== orderId) {
+    throw ApiError.badRequest("Order does not match this booking");
+  }
+
+  const authentic = verifySignature({ orderId, paymentId, signature });
+  if (!authentic) throw ApiError.badRequest("Invalid payment signature");
+
+  booking.status = "confirmed";
+  booking.payment.paymentId = paymentId;
+  booking.payment.signature = signature;
+  booking.payment.status = "paid";
+  booking.payment.paidAt = new Date();
+  await booking.save();
+
+  await Package.updateOne({ _id: booking.package }, { $inc: { bookingCount: 1 } });
+
+  res.json(ok(booking, "Payment verified — booking confirmed"));
+});
+
+export const listMyBookings = asyncHandler(async (req, res) => {
+  const items = await Booking.find({ user: req.user._id })
+    .populate("package", "slug title heroImageUrl duration")
+    .sort({ createdAt: -1 })
+    .lean();
+  res.json(ok(items));
+});
+
+export const getMyBooking = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id })
+    .populate("package")
+    .lean();
+  if (!booking) throw ApiError.notFound();
+  res.json(ok(booking));
+});
+
+export const cancelMyBooking = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id });
+  if (!booking) throw ApiError.notFound();
+  if (["cancelled", "completed"].includes(booking.status)) {
+    throw ApiError.badRequest(`Booking is already ${booking.status}`);
+  }
+  booking.status = "cancelled";
+  await booking.save();
+  // Refund flow left to admin (Razorpay refunds API) — out of scope here.
+  res.json(ok(booking, "Booking cancelled"));
+});
+
+// --- Admin ---
+export const listAll = asyncHandler(async (req, res) => {
+  const filter = {};
+  if (req.query.status) filter.status = req.query.status;
+  const items = await Booking.find(filter)
+    .populate("user", "name email phone")
+    .populate("package", "slug title")
+    .populate("guide", "name email phone")
+    .sort({ createdAt: -1 })
+    .limit(300)
+    .lean();
+  res.json(ok(items));
+});
+
+/**
+ * Admin: change a booking's status. This is how a booking reaches
+ * `completed` (which unlocks the customer's ability to review) or
+ * `refunded` after an out-of-band Razorpay refund.
+ */
+export const updateBookingStatus = asyncHandler(async (req, res) => {
+  const { status } = req.body;
+  const allowed = ["pending_payment", "confirmed", "completed", "cancelled", "refunded"];
+  if (!allowed.includes(status)) throw ApiError.badRequest("Invalid status");
+
+  const booking = await Booking.findById(req.params.id);
+  if (!booking) throw ApiError.notFound();
+
+  booking.status = status;
+  if (status === "refunded") booking.payment.status = "refunded";
+  await booking.save();
+
+  res.json(ok(booking, `Booking marked ${status}`));
+});
+
+/**
+ * Admin/manager: assign (or clear) the tour guide for a booking.
+ * Pass guideId=null to unassign.
+ */
+export const assignGuide = asyncHandler(async (req, res) => {
+  const { guideId } = req.body;
+
+  if (guideId) {
+    const guide = await User.findOne({ _id: guideId, role: "guide", status: "active" }).lean();
+    if (!guide) throw ApiError.badRequest("Not an active guide");
+  }
+
+  const booking = await Booking.findByIdAndUpdate(
+    req.params.id,
+    { guide: guideId || null },
+    { new: true }
+  ).populate("guide", "name email phone");
+  if (!booking) throw ApiError.notFound();
+
+  res.json(ok(booking, guideId ? "Guide assigned" : "Guide unassigned"));
+});

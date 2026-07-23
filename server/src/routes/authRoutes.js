@@ -1,0 +1,33 @@
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+
+import * as auth from "../controllers/authController.js";
+import { authRequired } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
+import {
+  registerSchema,
+  loginSchema,
+  beginOtpSchema,
+  verifyOtpSchema,
+} from "../validators/authValidators.js";
+
+const router = Router();
+
+// Tight rate limit on auth endpoints to slow credential-stuffing.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+router.post("/register",  authLimiter, validate(registerSchema),  auth.register);
+router.post("/login",     authLimiter, validate(loginSchema),     auth.login);
+router.post("/otp/begin", authLimiter, validate(beginOtpSchema),  auth.beginOtp);
+router.post("/otp/verify",authLimiter, validate(verifyOtpSchema), auth.verifyOtp);
+
+router.post("/refresh", auth.refresh);
+router.post("/logout",  authRequired, auth.logout);
+router.get("/me",       authRequired, auth.me);
+
+export default router;
