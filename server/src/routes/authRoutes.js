@@ -30,4 +30,8 @@ router.post("/refresh", auth.refresh);
 router.post("/logout",  authRequired, auth.logout);
 router.get("/me",       authRequired, auth.me);
 
+// Email / phone verification for the logged-in user
+router.post("/verify/send",    authRequired, auth.sendVerification);
+router.post("/verify/confirm", authRequired, auth.confirmVerification);
+
 export default router;

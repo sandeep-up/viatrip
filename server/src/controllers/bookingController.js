@@ -27,8 +27,16 @@ export const createBooking = asyncHandler(async (req, res) => {
     throw ApiError.badRequest("This is a custom package — please request a quote via Contact.");
   }
 
-  // Tax rate is admin-configurable via Site Content, never hardcoded.
+  // Tax rate + verification gates are admin-configurable via Site Content.
   const site = await SiteContent.getSingleton();
+
+  if (site.booking?.requireEmailVerification !== false && !req.user.emailVerified) {
+    throw ApiError.forbidden("Please verify your email before booking.");
+  }
+  if (site.booking?.requirePhoneVerification && !req.user.phoneVerified) {
+    throw ApiError.forbidden("Please verify your phone number before booking.");
+  }
+
   const taxPercent = site.booking?.taxPercent ?? 5;
 
   const subtotal = pkg.price * passengers.length;

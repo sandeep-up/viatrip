@@ -46,7 +46,7 @@ function buildFallback() {
     socials: fallbackSite.socials,
     footer: fallbackFooter,
     legal: fallbackSite.legal,
-    booking: { taxPercent: 5, advancePercent: 25, currency: "INR" },
+    booking: { taxPercent: 5, advancePercent: 25, currency: "INR", requireEmailVerification: true, requirePhoneVerification: false },
     policies: {},
   };
 }

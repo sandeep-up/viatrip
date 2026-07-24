@@ -172,6 +172,14 @@ function AdminSiteContent() {
             <NumberField label="Tax / GST %" value={booking.taxPercent} onChange={(v) => setField("booking", "taxPercent", v)} />
             <NumberField label="Advance payment %" value={booking.advancePercent} onChange={(v) => setField("booking", "advancePercent", v)} />
           </Grid>
+          <label className="flex items-center gap-2 text-sm text-ink-900">
+            <input type="checkbox" checked={booking.requireEmailVerification !== false} onChange={(e) => setField("booking", "requireEmailVerification", e.target.checked)} className="h-4 w-4 rounded" />
+            Require email verification before booking
+          </label>
+          <label className="flex items-center gap-2 text-sm text-ink-900">
+            <input type="checkbox" checked={Boolean(booking.requirePhoneVerification)} onChange={(e) => setField("booking", "requirePhoneVerification", e.target.checked)} className="h-4 w-4 rounded" />
+            Require phone verification before booking (needs an SMS gateway)
+          </label>
         </Card>
 
         {/* Policy pages */}

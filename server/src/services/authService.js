@@ -17,16 +17,70 @@ function issueTokens(user) {
   };
 }
 
-/** Register a new user with email + password. */
+/**
+ * Register a new user with email + password. The account is created
+ * UNVERIFIED and an email OTP is sent immediately. The user is logged in but
+ * must verify their email before they can book (enforced at booking time).
+ */
 export async function register({ name, email, password, phone }) {
   const existing = await User.findOne({ email });
   if (existing) throw ApiError.conflict("An account with this email already exists");
+  if (phone) {
+    const phoneTaken = await User.findOne({ phone });
+    if (phoneTaken) throw ApiError.conflict("An account with this phone number already exists");
+  }
 
-  const user = new User({ name, email, phone });
+  const user = new User({ name, email, phone, emailVerified: false });
   await user.setPassword(password);
   await user.save();
 
-  return { user: user.toPublic(), ...issueTokens(user) };
+  // Fire the email verification code (non-fatal if SMTP hiccups).
+  try {
+    await requestOtp({ channel: "email", destination: email, purpose: "verify", userName: name });
+  } catch (err) {
+    console.error("[auth] failed to send verification email:", err.message);
+  }
+
+  return { user: user.toPublic(), ...issueTokens(user), requiresEmailVerification: true };
+}
+
+/**
+ * Send (or resend) a verification OTP for the logged-in user's email or phone.
+ */
+export async function sendVerificationOtp(userId, channel) {
+  const user = await User.findById(userId);
+  if (!user) throw ApiError.notFound();
+
+  if (channel === "email") {
+    if (user.emailVerified) throw ApiError.badRequest("Email is already verified");
+    if (!user.email) throw ApiError.badRequest("No email on file");
+    await requestOtp({ channel: "email", destination: user.email, purpose: "verify", userName: user.name });
+    return { channel, destination: user.email };
+  }
+  if (channel === "phone") {
+    if (user.phoneVerified) throw ApiError.badRequest("Phone is already verified");
+    if (!user.phone) throw ApiError.badRequest("Add a phone number to your profile first");
+    await requestOtp({ channel: "phone", destination: user.phone, purpose: "verify", userName: user.name });
+    return { channel, destination: user.phone };
+  }
+  throw ApiError.badRequest("Invalid channel");
+}
+
+/** Confirm a verification OTP and mark email/phone verified. */
+export async function confirmVerificationOtp(userId, channel, code) {
+  const user = await User.findById(userId);
+  if (!user) throw ApiError.notFound();
+
+  const destination = channel === "email" ? user.email : user.phone;
+  if (!destination) throw ApiError.badRequest("Nothing to verify");
+
+  await verifyOtp({ channel, destination, purpose: "verify", code });
+
+  if (channel === "email") user.emailVerified = true;
+  else user.phoneVerified = true;
+  await user.save();
+
+  return user.toPublic();
 }
 
 /** Login with email + password. */

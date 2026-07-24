@@ -10,14 +10,27 @@ import * as authService from "../services/authService.js";
  * Every issued session sends the refresh token as an httpOnly cookie AND
  * returns the access token in the body — the client keeps it in memory.
  */
-function respondWithSession(res, { user, accessToken, refreshToken }, message) {
+function respondWithSession(res, session, message) {
+  const { user, accessToken, refreshToken, ...extra } = session;
   setRefreshCookie(res, refreshToken);
-  return res.status(200).json(ok({ user, accessToken }, message));
+  return res.status(200).json(ok({ user, accessToken, ...extra }, message));
 }
 
 export const register = asyncHandler(async (req, res) => {
   const session = await authService.register(req.body);
-  respondWithSession(res, session, "Account created");
+  respondWithSession(res, session, "Account created — please verify your email");
+});
+
+export const sendVerification = asyncHandler(async (req, res) => {
+  const { channel } = req.body;
+  const result = await authService.sendVerificationOtp(req.user._id, channel);
+  res.json(ok(result, "Verification code sent"));
+});
+
+export const confirmVerification = asyncHandler(async (req, res) => {
+  const { channel, code } = req.body;
+  const user = await authService.confirmVerificationOtp(req.user._id, channel, code);
+  res.json(ok({ user }, "Verified successfully"));
 });
 
 export const login = asyncHandler(async (req, res) => {

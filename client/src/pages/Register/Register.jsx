@@ -20,8 +20,9 @@ function Register() {
     e.preventDefault();
     setError(""); setBusy(true);
     try {
-      await register(form);
-      navigate("/dashboard", { replace: true });
+      const session = await register(form);
+      // New accounts must verify their email before booking.
+      navigate(session?.requiresEmailVerification ? "/verify" : "/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || "Signup failed");
     } finally { setBusy(false); }

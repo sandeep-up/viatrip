@@ -61,13 +61,20 @@ export function AuthProvider({ children }) {
       register: async (payload) => {
         const session = await authApi.register(payload);
         applySession(session);
-        return session.user;
+        return session; // includes requiresEmailVerification
       },
       beginOtp: (payload) => authApi.beginOtp(payload),
       verifyOtp: async (payload) => {
         const session = await authApi.verifyOtp(payload);
         applySession(session);
         return session.user;
+      },
+      // Email / phone verification (logged-in user)
+      sendVerification: (channel) => authApi.sendVerification(channel),
+      confirmVerification: async (channel, code) => {
+        const { user: fresh } = await authApi.confirmVerification(channel, code);
+        setUser(fresh);
+        return fresh;
       },
       signOut,
       refetchMe: async () => {

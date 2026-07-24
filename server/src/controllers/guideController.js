@@ -12,6 +12,9 @@ import * as guideService from "../services/guideService.js";
 // ---------------------------------------------------------------------------
 
 export const apply = asyncHandler(async (req, res) => {
+  if (!req.user.emailVerified) {
+    throw ApiError.forbidden("Please verify your email before applying as a guide.");
+  }
   const app = await guideService.submitApplication(req.user._id, req.body);
   res.status(201).json(ok(app, "Application submitted — pending admin review."));
 });

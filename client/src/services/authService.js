@@ -10,4 +10,7 @@ export const authApi = {
   refresh:  ()                => api.post("/auth/refresh").then(unwrap),
   logout:   ()                => api.post("/auth/logout").then(unwrap),
   me:       ()                => api.get("/auth/me").then(unwrap),
+
+  sendVerification:    (channel)        => api.post("/auth/verify/send", { channel }).then(unwrap),
+  confirmVerification: (channel, code)  => api.post("/auth/verify/confirm", { channel, code }).then(unwrap),
 };

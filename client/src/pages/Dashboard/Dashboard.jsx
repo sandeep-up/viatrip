@@ -78,6 +78,13 @@ function Dashboard() {
 
           {/* Bookings list */}
           <div>
+            {!user.emailVerified && (
+              <Link to="/verify" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 transition-colors hover:bg-amber-100">
+                <span>⚠️ Please verify your email to enable bookings.</span>
+                <span className="font-semibold underline">Verify now →</span>
+              </Link>
+            )}
+
             <h2 className="font-heading text-2xl font-bold text-ink-900 md:text-3xl">
               My Bookings
             </h2>

@@ -40,6 +40,7 @@ const AdminGuides         = lazy(() => import("../pages/Admin/AdminGuides"));
 const GuideDashboard      = lazy(() => import("../pages/Guide/GuideDashboard"));
 const BecomeGuide         = lazy(() => import("../pages/Guide/BecomeGuide"));
 const PolicyPage          = lazy(() => import("../pages/Policy/PolicyPage"));
+const VerifyAccount       = lazy(() => import("../pages/Verify/VerifyAccount"));
 
 /**
  * Fallback for lazy-loaded chunks — kept minimal to avoid layout shift.
@@ -88,6 +89,7 @@ const router = createBrowserRouter([
       { path: "register", element: lazyRoute(Register) },
 
       { path: "dashboard", element: <ProtectedRoute>{lazyRoute(Dashboard)}</ProtectedRoute> },
+      { path: "verify",    element: <ProtectedRoute>{lazyRoute(VerifyAccount)}</ProtectedRoute> },
       { path: "become-a-guide", element: <ProtectedRoute>{lazyRoute(BecomeGuide)}</ProtectedRoute> },
 
       { path: "book/:slug",                element: <ProtectedRoute>{lazyRoute(Booking)}</ProtectedRoute> },

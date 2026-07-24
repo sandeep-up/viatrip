@@ -8,8 +8,11 @@ import Stepper from "../../components/booking/Stepper";
 import PriceSummary from "../../components/booking/PriceSummary";
 
 import { useAuth } from "../../context/AuthContext";
+import { useSite } from "../../context/SiteContext";
 import { packagesApi, bookingsApi } from "../../services/resourceService";
 import { loadRazorpay, openCheckout } from "../../utils/razorpay";
+import { Link } from "react-router-dom";
+import { HiOutlineBadgeCheck } from "react-icons/hi";
 
 /**
  * 4-step booking wizard.
@@ -31,6 +34,7 @@ function Booking() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { user, initializing } = useAuth();
+  const site = useSite();
 
   const [pkg, setPkg] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -73,6 +77,26 @@ function Booking() {
   if (!pkg) return <FullPageMessage>Loading yatra…</FullPageMessage>;
   // Custom/quote-based packages have no fixed price to charge — send these to Contact instead.
   if (pkg.priceOnRequest) return <Navigate to="/contact" replace />;
+
+  // Verification gate (admin-configurable). Block booking until required.
+  const needEmail = site.booking?.requireEmailVerification !== false && !user.emailVerified;
+  const needPhone = site.booking?.requirePhoneVerification && !user.phoneVerified;
+  if (needEmail || needPhone) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center px-6 pt-28">
+        <div className="max-w-md rounded-3xl border border-cream-200 bg-white p-8 text-center shadow-[0_25px_60px_-30px_rgba(89,42,12,0.4)]">
+          <HiOutlineBadgeCheck className="mx-auto h-14 w-14 text-saffron-500" />
+          <h2 className="mt-4 font-heading text-2xl font-bold text-ink-900">Verify to book</h2>
+          <p className="mt-3 text-sm text-ink-500">
+            Please verify your {needEmail ? "email" : ""}{needEmail && needPhone ? " and " : ""}{needPhone ? "phone number" : ""} before booking a yatra. It only takes a minute.
+          </p>
+          <Link to="/verify" className="mt-6 inline-block rounded-full bg-saffron-500 px-6 py-3 text-sm font-semibold text-white hover:bg-saffron-600">
+            Verify my account
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const goNext = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const goPrev = () => setStep((s) => Math.max(s - 1, 0));

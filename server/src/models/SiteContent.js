@@ -119,6 +119,10 @@ const siteContentSchema = new mongoose.Schema(
       taxPercent: { type: Number, default: 5, min: 0, max: 100 },
       advancePercent: { type: Number, default: 25, min: 0, max: 100 },
       currency: { type: String, default: "INR" },
+      // Verification gates. Email works with SMTP today. Turn phone ON once an
+      // SMS gateway is configured, otherwise customers can't receive the code.
+      requireEmailVerification: { type: Boolean, default: true },
+      requirePhoneVerification: { type: Boolean, default: false },
     },
 
     // --- Policy pages (editable long-form text; rendered as paragraphs) ---
