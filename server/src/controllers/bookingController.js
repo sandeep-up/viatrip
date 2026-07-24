@@ -5,6 +5,7 @@ import { ok } from "../utils/ApiResponse.js";
 import Booking from "../models/Booking.js";
 import Package from "../models/Package.js";
 import User from "../models/User.js";
+import SiteContent from "../models/SiteContent.js";
 
 import {
   createOrder,
@@ -22,9 +23,16 @@ export const createBooking = asyncHandler(async (req, res) => {
 
   const pkg = await Package.findById(packageId);
   if (!pkg || !pkg.isActive) throw ApiError.notFound("Package not available");
+  if (pkg.priceOnRequest) {
+    throw ApiError.badRequest("This is a custom package — please request a quote via Contact.");
+  }
+
+  // Tax rate is admin-configurable via Site Content, never hardcoded.
+  const site = await SiteContent.getSingleton();
+  const taxPercent = site.booking?.taxPercent ?? 5;
 
   const subtotal = pkg.price * passengers.length;
-  const taxes = Math.round(subtotal * 0.05); // 5% GST placeholder
+  const taxes = Math.round(subtotal * (taxPercent / 100));
   const total = subtotal + taxes;
 
   const booking = await Booking.create({

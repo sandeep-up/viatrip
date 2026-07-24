@@ -1,13 +1,16 @@
 import { HiOutlineClock, HiOutlineUserGroup, HiOutlineCalendar } from "react-icons/hi";
 
 import { formatINR } from "../../utils/format";
+import { useSite } from "../../context/SiteContext";
 
 /**
  * Sticky booking summary shown on every wizard step.
- * All math is local — the server re-computes on booking creation so a
- * tampered client can't change the price.
+ * All math is local — the server re-computes on booking creation (using the
+ * same admin-configured tax rate) so a tampered client can't change the price.
  */
-function PriceSummary({ pkg, passengers, travelDate, taxRate = 0.05 }) {
+function PriceSummary({ pkg, passengers, travelDate }) {
+  const site = useSite();
+  const taxRate = (site.booking?.taxPercent ?? 5) / 100;
   const pax = Math.max(passengers, 1);
   const subtotal = pkg.price * pax;
   const taxes = Math.round(subtotal * taxRate);

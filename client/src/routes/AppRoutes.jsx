@@ -39,6 +39,7 @@ const AdminGuides         = lazy(() => import("../pages/Admin/AdminGuides"));
 
 const GuideDashboard      = lazy(() => import("../pages/Guide/GuideDashboard"));
 const BecomeGuide         = lazy(() => import("../pages/Guide/BecomeGuide"));
+const PolicyPage          = lazy(() => import("../pages/Policy/PolicyPage"));
 
 /**
  * Fallback for lazy-loaded chunks — kept minimal to avoid layout shift.
@@ -75,6 +76,13 @@ const router = createBrowserRouter([
       { path: "gallery", element: lazyRoute(Gallery) },
       { path: "about",   element: lazyRoute(About) },
       { path: "contact", element: lazyRoute(Contact) },
+
+      // Help Center + policies (content editable via Admin → Site Content)
+      { path: "help",              element: <Suspense fallback={<ChunkFallback />}><PolicyPage policyKey="helpCenter" eyebrow="Support" title="Help Center" description="Answers and support for your ViaTrip journey." /></Suspense> },
+      { path: "policies/booking",  element: <Suspense fallback={<ChunkFallback />}><PolicyPage policyKey="booking" eyebrow="Policies" title="Booking Policy" description="How bookings and payments work at ViaTrip." /></Suspense> },
+      { path: "policies/refunds",  element: <Suspense fallback={<ChunkFallback />}><PolicyPage policyKey="refunds" eyebrow="Policies" title="Cancellation & Refunds" description="Our cancellation timeline and refund process." /></Suspense> },
+      { path: "policies/terms",    element: <Suspense fallback={<ChunkFallback />}><PolicyPage policyKey="terms" eyebrow="Legal" title="Terms & Conditions" description="The terms governing use of ViaTrip." /></Suspense> },
+      { path: "policies/privacy",  element: <Suspense fallback={<ChunkFallback />}><PolicyPage policyKey="privacy" eyebrow="Legal" title="Privacy Policy" description="How ViaTrip handles your data." /></Suspense> },
 
       { path: "login",    element: lazyRoute(Login) },
       { path: "register", element: lazyRoute(Register) },

@@ -57,6 +57,8 @@ function AdminSiteContent() {
   const address = contact.address || {};
   const socials = doc.socials || {};
   const legal = doc.legal || {};
+  const booking = doc.booking || {};
+  const policies = doc.policies || {};
 
   return (
     <>
@@ -163,6 +165,24 @@ function AdminSiteContent() {
             <Text label="GSTIN" value={legal.gstin} onChange={(v) => setField("legal", "gstin", v)} />
           </Grid>
         </Card>
+
+        {/* Booking rules */}
+        <Card title="Booking Rules">
+          <Grid>
+            <NumberField label="Tax / GST %" value={booking.taxPercent} onChange={(v) => setField("booking", "taxPercent", v)} />
+            <NumberField label="Advance payment %" value={booking.advancePercent} onChange={(v) => setField("booking", "advancePercent", v)} />
+          </Grid>
+        </Card>
+
+        {/* Policy pages */}
+        <Card title="Policy Pages (Help, Booking, Refunds, Terms, Privacy)">
+          <Textarea label="Help Center" value={policies.helpCenter} onChange={(v) => setField("policies", "helpCenter", v)} />
+          <Textarea label="Booking Policy" value={policies.booking} onChange={(v) => setField("policies", "booking", v)} />
+          <Textarea label="Cancellation & Refunds" value={policies.refunds} onChange={(v) => setField("policies", "refunds", v)} />
+          <Textarea label="Terms & Conditions" value={policies.terms} onChange={(v) => setField("policies", "terms", v)} />
+          <Textarea label="Privacy Policy" value={policies.privacy} onChange={(v) => setField("policies", "privacy", v)} />
+          <p className="text-xs text-ink-500">Separate paragraphs with a blank line. These appear on /help and /policies/* pages.</p>
+        </Card>
       </div>
 
       <div className="mt-8 flex justify-end">
@@ -196,6 +216,19 @@ function Text({ label, value, onChange }) {
     <label className="block">
       <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-ink-500">{label}</span>
       <input value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={inputClass} />
+    </label>
+  );
+}
+function NumberField({ label, value, onChange }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-ink-500">{label}</span>
+      <input
+        type="number"
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
+        className={inputClass}
+      />
     </label>
   );
 }

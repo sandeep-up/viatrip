@@ -408,6 +408,19 @@ const siteContentSeed = {
     entity: "ViaTrip Journeys Pvt. Ltd.",
     gstin: "09AABCV1234A1Z5",
   },
+  booking: { taxPercent: 5, advancePercent: 25, currency: "INR" },
+  policies: {
+    helpCenter:
+      "Welcome to the ViaTrip Help Center.\n\nNeed assistance with a booking, payment, or your yatra? Our support team is available Monday to Saturday, 9:00 AM to 8:00 PM IST.\n\nCall or WhatsApp us using the numbers on our Contact page, or email hello@viatrip.in and we'll respond within a few hours.\n\nCommon topics: booking a package, rescheduling, cancellations & refunds, payment issues, and guide assistance. For anything else, just reach out — a real person will help you.",
+    booking:
+      "Booking Policy\n\n1. A booking is confirmed once the advance payment (25% of the total) is received via our secure Razorpay gateway.\n2. The remaining balance is due 15 days before the departure date.\n3. Prices are per person on twin-sharing basis unless stated otherwise on the package.\n4. All bookings are subject to availability at the time of payment.\n5. Government-issued ID is mandatory for every traveller at the time of the yatra.\n6. ViaTrip reserves the right to reschedule a departure due to weather, temple closures, or events beyond our control — in which case you may choose an alternative date or a full refund.",
+    refunds:
+      "Cancellation & Refund Policy\n\nCancellations are calculated from the package departure date:\n\n• 15 days or more before departure — full refund (100%).\n• 14 to 7 days before departure — 50% refund.\n• Less than 7 days before departure — no refund.\n\nHow refunds work:\n1. Email hello@viatrip.in with your booking reference to request a cancellation.\n2. Approved refunds are processed back to your original payment method via Razorpay.\n3. Refunds are initiated within 24 hours of approval and typically reflect in 5–7 business days depending on your bank.\n\nIf ViaTrip cancels a departure, you receive a full refund regardless of timing, or you may move to another date at no cost.",
+    terms:
+      "Terms & Conditions\n\nBy using ViaTrip and booking a yatra, you agree to the following:\n\n1. You must provide accurate personal and traveller details.\n2. Payments are processed securely through Razorpay; ViaTrip does not store your card details.\n3. Packages, prices, and itineraries may be updated; the price shown at the time of a confirmed booking is honoured.\n4. Travellers must follow temple etiquette, local laws, and the guidance of the ViaTrip yatra manager.\n5. ViaTrip is not liable for delays or changes caused by weather, transport, temple authorities, or events beyond our control.\n6. These terms are governed by the laws of India, with jurisdiction in Varanasi, Uttar Pradesh.",
+    privacy:
+      "Privacy Policy\n\nYour trust matters to us.\n\n1. We collect only the information needed to serve your booking: name, contact details, traveller details, and (for guides) verification documents.\n2. Payment information is handled entirely by Razorpay — we never see or store your card or bank details.\n3. We never sell your personal data. We share details only with the service providers required to deliver your yatra (hotels, transport, guides).\n4. Guide verification documents (including Aadhaar) are visible only to ViaTrip admins for verification and are never made public.\n5. You may request access to, correction of, or deletion of your data by emailing hello@viatrip.in.",
+  },
 };
 
 const faqSeed = [

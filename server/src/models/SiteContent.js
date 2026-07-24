@@ -113,6 +113,22 @@ const siteContentSchema = new mongoose.Schema(
       entity: { type: String, default: "" },
       gstin: { type: String, default: "" },
     },
+
+    // --- Booking rules (admin-configurable, not hardcoded) ---
+    booking: {
+      taxPercent: { type: Number, default: 5, min: 0, max: 100 },
+      advancePercent: { type: Number, default: 25, min: 0, max: 100 },
+      currency: { type: String, default: "INR" },
+    },
+
+    // --- Policy pages (editable long-form text; rendered as paragraphs) ---
+    policies: {
+      helpCenter: { type: String, default: "" },
+      booking: { type: String, default: "" },
+      refunds: { type: String, default: "" },
+      terms: { type: String, default: "" },
+      privacy: { type: String, default: "" },
+    },
   },
   { timestamps: true }
 );
