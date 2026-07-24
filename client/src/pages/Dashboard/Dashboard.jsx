@@ -136,6 +136,14 @@ function Dashboard() {
                             {" · "}
                             {b.priceSnapshot.passengers} pax
                           </p>
+
+                          {b.guideInfo?.arranged && (
+                            <p className="mt-2 rounded-lg bg-cream-100 p-2 text-xs text-ink-500">
+                              {b.guideInfo.revealed
+                                ? <>🧭 Your guide: <strong className="text-ink-900">{b.guideInfo.name}</strong> · {b.guideInfo.phone}</>
+                                : <>🧭 A guide is arranged. {b.guideInfo.note}</>}
+                            </p>
+                          )}
                         </div>
 
                         <div className="mt-4 flex items-end justify-between border-t border-cream-200 pt-4">

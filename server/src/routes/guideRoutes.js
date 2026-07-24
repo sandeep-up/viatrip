@@ -13,8 +13,9 @@ router.post("/apply", authRequired, validate(applyGuideSchema), ctrl.apply);
 router.get("/my-application", authRequired, ctrl.myApplication);
 
 // --- Guide (approved) ---
-router.get("/my-bookings", authRequired, requireRole(ROLES.GUIDE), ctrl.myAssignedBookings);
-router.get("/my-profile",  authRequired, requireRole(ROLES.GUIDE), ctrl.myGuideProfile);
+router.get("/my-bookings",  authRequired, requireRole(ROLES.GUIDE), ctrl.myAssignedBookings);
+router.get("/my-profile",   authRequired, requireRole(ROLES.GUIDE), ctrl.myGuideProfile);
+router.patch("/availability", authRequired, requireRole(ROLES.GUIDE), ctrl.setAvailability);
 
 // --- Directory (admin, for booking → guide assignment) ---
 router.get("/", authRequired, requireRole(...BUSINESS_ROLES), ctrl.listGuides);

@@ -123,20 +123,47 @@ export const verifyPayment = asyncHandler(async (req, res) => {
   res.json(ok(booking, "Payment verified — booking confirmed"));
 });
 
+// Customer sees their guide's identity only within this window before pickup.
+const GUIDE_REVEAL_HOURS = 6;
+
+/**
+ * Shape a booking for the CUSTOMER: the guide is temporary and can change, so
+ * we hide the guide's identity until ~6h before pickup, then reveal name/phone.
+ * Before that we only say a guide is arranged.
+ */
+function shapeForCustomer(b) {
+  const hasGuide = Boolean(b.guide);
+  const msUntil = new Date(b.travelDate).getTime() - Date.now();
+  const withinReveal = msUntil <= GUIDE_REVEAL_HOURS * 3600_000;
+
+  const guideInfo = {
+    arranged: hasGuide,
+    revealed: hasGuide && withinReveal,
+    note: "Your guide is temporary and may change until the journey begins. Their details appear about 6 hours before pickup.",
+    ...(hasGuide && withinReveal && b.guide?.name
+      ? { name: b.guide.name, phone: b.guide.phone }
+      : {}),
+  };
+  const { guide, ...rest } = b;
+  return { ...rest, guideInfo };
+}
+
 export const listMyBookings = asyncHandler(async (req, res) => {
   const items = await Booking.find({ user: req.user._id })
     .populate("package", "slug title heroImageUrl duration")
+    .populate("guide", "name phone")
     .sort({ createdAt: -1 })
     .lean();
-  res.json(ok(items));
+  res.json(ok(items.map(shapeForCustomer)));
 });
 
 export const getMyBooking = asyncHandler(async (req, res) => {
   const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id })
     .populate("package")
+    .populate("guide", "name phone")
     .lean();
   if (!booking) throw ApiError.notFound();
-  res.json(ok(booking));
+  res.json(ok(shapeForCustomer(booking)));
 });
 
 export const cancelMyBooking = asyncHandler(async (req, res) => {

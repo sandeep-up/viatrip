@@ -4,12 +4,14 @@ import { HiCheck, HiX, HiOutlinePhone, HiOutlineIdentification, HiOutlineLocatio
 import AdminPageHeader from "../../components/admin/AdminPageHeader";
 import { adminApi } from "../../services/adminService";
 
-const filters = ["pending", "approved", "rejected", "all"];
+const filters = ["pending", "approved", "suspended", "more_info", "rejected", "all"];
 
 const statusStyle = {
-  pending:  "bg-amber-500/15 text-amber-700",
-  approved: "bg-emerald-500/15 text-emerald-700",
-  rejected: "bg-rose-500/15 text-rose-700",
+  pending:   "bg-amber-500/15 text-amber-700",
+  approved:  "bg-emerald-500/15 text-emerald-700",
+  rejected:  "bg-rose-500/15 text-rose-700",
+  suspended: "bg-orange-500/15 text-orange-700",
+  more_info: "bg-sky-500/15 text-sky-700",
 };
 
 /**
@@ -124,26 +126,44 @@ function AdminGuides() {
                 </p>
               )}
 
-              {a.status !== "approved" && (
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-ink-900/5 pt-4">
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-ink-900/5 pt-4">
+                {a.status !== "approved" && (
                   <button
                     type="button"
                     onClick={() => review(a._id, "approve")}
                     className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-white hover:bg-emerald-600"
                   >
-                    <HiCheck className="h-3.5 w-3.5" /> Approve as guide
+                    <HiCheck className="h-3.5 w-3.5" /> {a.status === "suspended" ? "Reinstate" : "Approve as guide"}
                   </button>
-                  {a.status !== "rejected" && (
-                    <button
-                      type="button"
-                      onClick={() => review(a._id, "reject")}
-                      className="inline-flex items-center gap-1 rounded-full border border-rose-300 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-rose-700 hover:bg-rose-50"
-                    >
-                      <HiX className="h-3.5 w-3.5" /> Reject
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
+                {a.status === "approved" && (
+                  <button
+                    type="button"
+                    onClick={() => review(a._id, "suspend")}
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-300 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-amber-700 hover:bg-amber-50"
+                  >
+                    Suspend
+                  </button>
+                )}
+                {!["rejected", "approved"].includes(a.status) && (
+                  <button
+                    type="button"
+                    onClick={() => review(a._id, "reject")}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-300 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-rose-700 hover:bg-rose-50"
+                  >
+                    <HiX className="h-3.5 w-3.5" /> Reject
+                  </button>
+                )}
+                {a.status !== "more_info" && a.status !== "approved" && (
+                  <button
+                    type="button"
+                    onClick={() => review(a._id, "request_info")}
+                    className="inline-flex items-center gap-1 rounded-full border border-ink-900/15 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-ink-700 hover:bg-cream-100"
+                  >
+                    Request docs
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

@@ -42,6 +42,13 @@ export const myGuideProfile = asyncHandler(async (req, res) => {
   res.json(ok(app));
 });
 
+/** Guide toggles whether they're accepting new trip assignments. */
+export const setAvailability = asyncHandler(async (req, res) => {
+  const available = Boolean(req.body?.available);
+  await User.updateOne({ _id: req.user._id }, { isAvailable: available });
+  res.json(ok({ isAvailable: available }, available ? "You're now available" : "Marked unavailable"));
+});
+
 // ---------------------------------------------------------------------------
 // Admin — application review + guide directory
 // ---------------------------------------------------------------------------
@@ -59,11 +66,19 @@ export const listApplications = asyncHandler(async (req, res) => {
 
 export const reviewApplication = asyncHandler(async (req, res) => {
   const { action, reason } = req.body;
-  const app =
-    action === "approve"
-      ? await guideService.approveApplication(req.params.id, req.user._id)
-      : await guideService.rejectApplication(req.params.id, req.user._id, reason);
-  res.json(ok(app, action === "approve" ? "Guide approved" : "Application rejected"));
+  const id = req.params.id;
+  const adminId = req.user._id;
+
+  let app, message;
+  switch (action) {
+    case "approve":    app = await guideService.approveApplication(id, adminId); message = "Guide approved"; break;
+    case "reject":     app = await guideService.rejectApplication(id, adminId, reason); message = "Application rejected"; break;
+    case "suspend":    app = await guideService.suspendGuide(id, adminId, reason); message = "Guide suspended"; break;
+    case "unsuspend":  app = await guideService.unsuspendGuide(id, adminId); message = "Guide reinstated"; break;
+    case "request_info": app = await guideService.requestMoreInfo(id, adminId, reason); message = "More info requested"; break;
+    default: return res.status(400).json({ success: false, message: "Invalid action" });
+  }
+  res.json(ok(app, message));
 });
 
 /** Directory of active guides — used to populate the assign-guide dropdown. */

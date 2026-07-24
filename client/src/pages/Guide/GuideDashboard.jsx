@@ -21,15 +21,27 @@ const statusStyle = {
  * need to attend, on what dates, with contact details.
  */
 function GuideDashboard() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, refetchMe } = useAuth();
   const [bookings, setBookings] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [available, setAvailable] = useState(user.isAvailable !== false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     guideApi.myBookings().then(setBookings).catch((e) => setError(e.response?.data?.message || "Failed to load"));
     guideApi.myProfile().then(setProfile).catch(() => {});
   }, []);
+
+  const toggleAvailability = async () => {
+    const next = !available;
+    setAvailable(next);
+    try {
+      await guideApi.setAvailability(next);
+      await refetchMe();
+    } catch {
+      setAvailable(!next); // revert on failure
+    }
+  };
 
   const now = new Date();
   const upcoming = (bookings || []).filter((b) => new Date(b.travelDate) >= now);
@@ -75,6 +87,27 @@ function GuideDashboard() {
               <p className="font-heading text-2xl font-bold text-saffron-600">{upcoming.length}</p>
               <p className="text-[10px] uppercase tracking-widest text-ink-500">Upcoming trips</p>
             </div>
+
+            {/* Availability toggle — controls whether auto-assign can pick you */}
+            <button
+              type="button"
+              onClick={toggleAvailability}
+              className={`mt-5 flex w-full items-center justify-between rounded-2xl border p-4 transition-colors ${
+                available ? "border-emerald-300 bg-emerald-50" : "border-cream-200 bg-cream-50"
+              }`}
+            >
+              <span className="text-left">
+                <span className="block font-heading text-sm font-bold text-ink-900">
+                  {available ? "Available for trips" : "Not available"}
+                </span>
+                <span className="text-[10px] text-ink-500">
+                  {available ? "You can be auto-assigned" : "You won't be auto-assigned"}
+                </span>
+              </span>
+              <span className={`relative h-6 w-11 rounded-full transition-colors ${available ? "bg-emerald-500" : "bg-ink-900/20"}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${available ? "left-[22px]" : "left-0.5"}`} />
+              </span>
+            </button>
 
             <button
               onClick={signOut}

@@ -11,4 +11,5 @@ export const guideApi = {
   // Approved guide
   myBookings:    () => api.get("/guides/my-bookings").then(unwrap),
   myProfile:     () => api.get("/guides/my-profile").then(unwrap),
+  setAvailability: (available) => api.patch("/guides/availability", { available }).then(unwrap),
 };

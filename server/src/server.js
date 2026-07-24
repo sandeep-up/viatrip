@@ -7,7 +7,27 @@ dns.setDefaultResultOrder("ipv4first");
 import env from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import { verifyEmailTransport } from "./services/emailService.js";
+import { autoAssignGuides } from "./services/guideService.js";
 import app from "./app.js";
+
+/**
+ * Periodically auto-assign guides to bookings whose pickup is within 6 hours
+ * and still have no guide. Runs every 15 min. On Render's free tier the server
+ * sleeps when idle, so this only runs while awake — fine, since it also runs on
+ * the next wake, and admins can assign manually anytime.
+ */
+let autoAssignRunning = false;
+async function runAutoAssign() {
+  if (autoAssignRunning) return;
+  autoAssignRunning = true;
+  try {
+    await autoAssignGuides(6);
+  } catch (err) {
+    console.error("[auto-assign] error:", err.message);
+  } finally {
+    autoAssignRunning = false;
+  }
+}
 
 async function start() {
   await connectDB();
@@ -19,6 +39,10 @@ async function start() {
     console.log(`[viatrip] API listening on http://localhost:${env.port}`);
     console.log(`[viatrip] env=${env.nodeEnv} · client=${env.clientUrl}`);
   });
+
+  // Guide auto-assignment scheduler.
+  runAutoAssign();
+  setInterval(runAutoAssign, 15 * 60 * 1000).unref();
 
   // Graceful shutdown
   const shutdown = (signal) => {

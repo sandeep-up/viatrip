@@ -36,6 +36,9 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ["user", "guide", "manager", "admin"], default: "user", index: true },
     status: { type: String, enum: ["active", "suspended"], default: "active" },
 
+    // Guide-only: whether they're currently accepting trip assignments.
+    isAvailable: { type: Boolean, default: true },
+
     // Refresh tokens are tracked so a logout / password-change can invalidate
     // sessions across devices without maintaining a full session store.
     refreshTokenVersion: { type: Number, default: 0 },
@@ -55,8 +58,8 @@ userSchema.methods.verifyPassword = async function verifyPassword(plain) {
 };
 
 userSchema.methods.toPublic = function toPublic() {
-  const { _id, name, email, phone, role, avatarUrl, emailVerified, phoneVerified, createdAt } = this;
-  return { id: _id, name, email, phone, role, avatarUrl, emailVerified, phoneVerified, createdAt };
+  const { _id, name, email, phone, role, avatarUrl, emailVerified, phoneVerified, isAvailable, createdAt } = this;
+  return { id: _id, name, email, phone, role, avatarUrl, emailVerified, phoneVerified, isAvailable, createdAt };
 };
 
 const User = mongoose.model("User", userSchema);
