@@ -4,6 +4,7 @@ import { HiOutlineMail, HiOutlineLockClosed, HiOutlinePhone, HiKey } from "react
 
 import PageHeader from "../../components/common/PageHeader";
 import Section from "../../components/ui/Section";
+import GoogleSignInButton from "../../components/auth/GoogleSignInButton";
 import { useAuth } from "../../context/AuthContext";
 
 const TABS = [
@@ -62,7 +63,7 @@ function Login() {
     e.preventDefault();
     setError(""); setBusy(true);
     try {
-      const u = await verifyOtp({
+      const { user: u } = await verifyOtp({
         channel: "email",
         destination: otp.destination,
         code: otp.code,
@@ -132,6 +133,11 @@ function Login() {
                 />
               </Field>
               <SubmitButton busy={busy}>Sign in</SubmitButton>
+              <p className="text-center text-xs">
+                <Link to="/forgot-password" className="font-semibold text-saffron-600 hover:underline">
+                  Forgot password?
+                </Link>
+              </p>
             </form>
           )}
 
@@ -182,6 +188,11 @@ function Login() {
               <SubmitButton busy={busy}>Verify & continue</SubmitButton>
             </form>
           )}
+
+          <GoogleSignInButton
+            onSuccess={() => navigate(location.state?.from || "/dashboard", { replace: true })}
+            onError={setError}
+          />
 
           <p className="mt-6 text-center text-sm text-ink-500">
             New to ViaTrip?{" "}

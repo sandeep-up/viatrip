@@ -9,6 +9,9 @@ import {
   loginSchema,
   beginOtpSchema,
   verifyOtpSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  googleSchema,
 } from "../validators/authValidators.js";
 
 const router = Router();
@@ -25,6 +28,14 @@ router.post("/register",  authLimiter, validate(registerSchema),  auth.register)
 router.post("/login",     authLimiter, validate(loginSchema),     auth.login);
 router.post("/otp/begin", authLimiter, validate(beginOtpSchema),  auth.beginOtp);
 router.post("/otp/verify",authLimiter, validate(verifyOtpSchema), auth.verifyOtp);
+
+// Password reset via email OTP
+router.post("/forgot-password", authLimiter, validate(forgotPasswordSchema), auth.forgotPassword);
+router.post("/reset-password",  authLimiter, validate(resetPasswordSchema),  auth.resetPassword);
+
+// Google sign-in
+router.get("/google/config", auth.googleConfig);
+router.post("/google",       authLimiter, validate(googleSchema), auth.googleLogin);
 
 router.post("/refresh", auth.refresh);
 router.post("/logout",  authRequired, auth.logout);

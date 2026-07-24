@@ -1,3 +1,9 @@
+import dns from "node:dns";
+// Force IPv4-first DNS resolution for the whole process. Some hosts (Render)
+// have a broken outbound IPv6 route to Gmail's SMTP, causing ENETUNREACH.
+// This makes every lookup (incl. nodemailer's) prefer the reachable IPv4 address.
+dns.setDefaultResultOrder("ipv4first");
+
 import env from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import app from "./app.js";

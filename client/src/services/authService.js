@@ -13,4 +13,9 @@ export const authApi = {
 
   sendVerification:    (channel)        => api.post("/auth/verify/send", { channel }).then(unwrap),
   confirmVerification: (channel, code)  => api.post("/auth/verify/confirm", { channel, code }).then(unwrap),
+
+  forgotPassword: (email)   => api.post("/auth/forgot-password", { email }).then(unwrap),
+  resetPassword:  (payload) => api.post("/auth/reset-password", payload).then(unwrap),
+  googleLogin:    (credential) => api.post("/auth/google", { credential }).then(unwrap),
+  googleConfig:   () => api.get("/auth/google/config").then(unwrap),
 };

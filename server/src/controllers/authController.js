@@ -33,6 +33,26 @@ export const confirmVerification = asyncHandler(async (req, res) => {
   res.json(ok({ user }, "Verified successfully"));
 });
 
+export const forgotPassword = asyncHandler(async (req, res) => {
+  await authService.requestPasswordReset(req.body);
+  res.json(ok(null, "If an account exists for that email, a reset code has been sent."));
+});
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  const session = await authService.resetPassword(req.body);
+  respondWithSession(res, session, "Password reset — you're signed in");
+});
+
+export const googleLogin = asyncHandler(async (req, res) => {
+  const session = await authService.loginWithGoogle(req.body);
+  respondWithSession(res, session, "Signed in with Google");
+});
+
+/** Public: lets the frontend know if/which Google client to render. */
+export const googleConfig = asyncHandler(async (_req, res) => {
+  res.json(ok({ clientId: process.env.GOOGLE_CLIENT_ID || "" }));
+});
+
 export const login = asyncHandler(async (req, res) => {
   const session = await authService.loginWithPassword(req.body);
   respondWithSession(res, session, "Welcome back");

@@ -41,6 +41,7 @@ const GuideDashboard      = lazy(() => import("../pages/Guide/GuideDashboard"));
 const BecomeGuide         = lazy(() => import("../pages/Guide/BecomeGuide"));
 const PolicyPage          = lazy(() => import("../pages/Policy/PolicyPage"));
 const VerifyAccount       = lazy(() => import("../pages/Verify/VerifyAccount"));
+const ForgotPassword      = lazy(() => import("../pages/Login/ForgotPassword"));
 
 /**
  * Fallback for lazy-loaded chunks — kept minimal to avoid layout shift.
@@ -87,6 +88,7 @@ const router = createBrowserRouter([
 
       { path: "login",    element: lazyRoute(Login) },
       { path: "register", element: lazyRoute(Register) },
+      { path: "forgot-password", element: lazyRoute(ForgotPassword) },
 
       { path: "dashboard", element: <ProtectedRoute>{lazyRoute(Dashboard)}</ProtectedRoute> },
       { path: "verify",    element: <ProtectedRoute>{lazyRoute(VerifyAccount)}</ProtectedRoute> },

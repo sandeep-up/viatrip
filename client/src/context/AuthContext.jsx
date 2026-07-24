@@ -67,6 +67,17 @@ export function AuthProvider({ children }) {
       verifyOtp: async (payload) => {
         const session = await authApi.verifyOtp(payload);
         applySession(session);
+        return session; // includes user + isNew
+      },
+      loginWithGoogle: async (credential) => {
+        const session = await authApi.googleLogin(credential);
+        applySession(session);
+        return session.user;
+      },
+      forgotPassword: (email) => authApi.forgotPassword(email),
+      resetPassword: async (payload) => {
+        const session = await authApi.resetPassword(payload);
+        applySession(session);
         return session.user;
       },
       // Email / phone verification (logged-in user)

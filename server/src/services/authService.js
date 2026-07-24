@@ -109,26 +109,33 @@ export async function beginOtpLogin({ channel, destination }) {
   return { pending: true };
 }
 
-/** Complete an OTP-based login by verifying the code. */
-export async function completeOtpLogin({ channel, destination, code, name }) {
+/**
+ * Complete an OTP-based login/signup by verifying the code. If the email is
+ * new, an account is created and the email is marked verified (the OTP proves
+ * ownership). Optional `phone` is saved on first signup (unverified).
+ */
+export async function completeOtpLogin({ channel, destination, code, name, phone }) {
   await verifyOtp({ channel, destination, purpose: "login", code });
 
   const query = channel === "email" ? { email: destination } : { phone: destination };
   let user = await User.findOne(query);
+  let isNew = false;
   if (!user) {
-    // First-time user — create a shell account. Name is optional; we fall
-    // back to "Yatri" so the record is valid until they fill their profile.
-    user = await User.create({
-      ...query,
-      name: name || "Yatri",
-      [`${channel}Verified`]: true,
-    });
+    isNew = true;
+    // First-time signup via OTP. Email OTP proves email ownership → verified.
+    const doc = { ...query, name: name || "Yatri", [`${channel}Verified`]: true };
+    // Attach a phone at signup if provided and not already taken.
+    if (channel === "email" && phone && /^\+?[0-9]{8,15}$/.test(phone)) {
+      const phoneTaken = await User.findOne({ phone });
+      if (!phoneTaken) doc.phone = phone;
+    }
+    user = await User.create(doc);
   } else if (!user[`${channel}Verified`]) {
     user[`${channel}Verified`] = true;
     await user.save();
   }
 
-  return { user: user.toPublic(), ...issueTokens(user) };
+  return { user: user.toPublic(), ...issueTokens(user), isNew };
 }
 
 /** Refresh an access token from a valid refresh token payload. */
@@ -142,4 +149,82 @@ export async function refreshSession(payload) {
 /** Bumps the refresh token version, invalidating all refresh tokens. */
 export async function logoutEverywhere(userId) {
   await User.updateOne({ _id: userId }, { $inc: { refreshTokenVersion: 1 } });
+}
+
+// ---------------------------------------------------------------------------
+// Forgot / reset password (via email OTP)
+// ---------------------------------------------------------------------------
+
+/**
+ * Send a password-reset OTP to the email — but only if an account exists.
+ * Always resolves the same way so we don't reveal which emails are registered.
+ */
+export async function requestPasswordReset({ email }) {
+  const user = await User.findOne({ email });
+  if (user) {
+    await requestOtp({ channel: "email", destination: email, purpose: "reset", userName: user.name });
+  }
+  return { sent: true };
+}
+
+/** Verify the reset OTP and set a new password (also signs out old sessions). */
+export async function resetPassword({ email, code, password }) {
+  const user = await User.findOne({ email });
+  if (!user) throw ApiError.badRequest("Invalid or expired reset code");
+
+  await verifyOtp({ channel: "email", destination: email, purpose: "reset", code });
+
+  await user.setPassword(password);
+  user.emailVerified = true; // proving email ownership via the code
+  user.refreshTokenVersion = (user.refreshTokenVersion || 0) + 1;
+  await user.save();
+
+  return { user: user.toPublic(), ...issueTokens(user) };
+}
+
+// ---------------------------------------------------------------------------
+// Google sign-in
+// ---------------------------------------------------------------------------
+
+/**
+ * Verify a Google ID token and log the user in (creating an account on first
+ * sign-in). Email is trusted as verified since Google verifies it.
+ * Requires GOOGLE_CLIENT_ID to be configured.
+ */
+export async function loginWithGoogle({ credential }) {
+  if (!env.google?.clientId) {
+    throw ApiError.badRequest("Google sign-in is not configured on the server");
+  }
+  const { OAuth2Client } = await import("google-auth-library");
+  const client = new OAuth2Client(env.google.clientId);
+
+  let payload;
+  try {
+    const ticket = await client.verifyIdToken({ idToken: credential, audience: env.google.clientId });
+    payload = ticket.getPayload();
+  } catch {
+    throw ApiError.unauthorized("Could not verify your Google sign-in. Please try again.");
+  }
+
+  const email = payload?.email?.toLowerCase();
+  if (!email) throw ApiError.badRequest("Google account has no email");
+
+  let user = await User.findOne({ $or: [{ googleId: payload.sub }, { email }] });
+  if (!user) {
+    user = await User.create({
+      name: payload.name || "Yatri",
+      email,
+      googleId: payload.sub,
+      avatarUrl: payload.picture || "",
+      emailVerified: true,
+    });
+  } else {
+    // Link the Google id + mark email verified on an existing account.
+    let changed = false;
+    if (!user.googleId) { user.googleId = payload.sub; changed = true; }
+    if (!user.emailVerified) { user.emailVerified = true; changed = true; }
+    if (changed) await user.save();
+  }
+
+  return { user: user.toPublic(), ...issueTokens(user) };
 }

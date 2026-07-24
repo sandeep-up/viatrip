@@ -25,4 +25,21 @@ export const verifyOtpSchema = Joi.object({
   destination: Joi.string().required(),
   code: Joi.string().length(6).pattern(/^\d+$/).required(),
   name: Joi.string().min(2).max(80).optional(),
+  phone: Joi.string().pattern(/^\+?[0-9]{8,15}$/).allow("").optional(),
+});
+
+// --- Password reset (via email OTP) ---
+export const forgotPasswordSchema = Joi.object({
+  email: email.required(),
+});
+
+export const resetPasswordSchema = Joi.object({
+  email: email.required(),
+  code: Joi.string().length(6).pattern(/^\d+$/).required(),
+  password: Joi.string().min(8).max(128).required(),
+});
+
+// --- Google sign-in ---
+export const googleSchema = Joi.object({
+  credential: Joi.string().required(), // Google ID token (JWT)
 });

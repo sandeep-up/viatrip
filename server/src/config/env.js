@@ -61,6 +61,10 @@ const env = {
     keySecret: process.env.RAZORPAY_KEY_SECRET,
   },
 
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+  },
+
   rateLimit: {
     windowMinutes: Number(process.env.RATE_LIMIT_WINDOW_MINUTES) || 15,
     maxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS) || 300,
