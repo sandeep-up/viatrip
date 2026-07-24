@@ -100,18 +100,21 @@ const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { index: true,          element: lazyRoute(AdminOverview) },
-      { path: "bookings",     element: lazyRoute(AdminBookings) },
-      { path: "reviews",      element: lazyRoute(AdminReviews) },
-      { path: "packages",     element: lazyRoute(AdminPackages) },
-      { path: "destinations", element: lazyRoute(AdminDestinations) },
-      { path: "gallery",      element: lazyRoute(AdminGallery) },
-      { path: "faqs",         element: lazyRoute(AdminFaqs) },
-      { path: "site-content", element: lazyRoute(AdminSiteContent) },
-      { path: "inbox",        element: lazyRoute(AdminInbox) },
-      // Admin-only sub-areas
-      { path: "users",        element: <ProtectedRoute role="admin">{lazyRoute(AdminUsers)}</ProtectedRoute> },
+      { index: true, element: lazyRoute(AdminOverview) },
+
+      // Website Manager (content) — admins are blocked from these.
+      { path: "packages",     element: <ProtectedRoute role="manager">{lazyRoute(AdminPackages)}</ProtectedRoute> },
+      { path: "destinations", element: <ProtectedRoute role="manager">{lazyRoute(AdminDestinations)}</ProtectedRoute> },
+      { path: "gallery",      element: <ProtectedRoute role="manager">{lazyRoute(AdminGallery)}</ProtectedRoute> },
+      { path: "faqs",         element: <ProtectedRoute role="manager">{lazyRoute(AdminFaqs)}</ProtectedRoute> },
+      { path: "reviews",      element: <ProtectedRoute role="manager">{lazyRoute(AdminReviews)}</ProtectedRoute> },
+      { path: "site-content", element: <ProtectedRoute role="manager">{lazyRoute(AdminSiteContent)}</ProtectedRoute> },
+
+      // Admin (business) — managers are blocked from these.
+      { path: "bookings",     element: <ProtectedRoute role="admin">{lazyRoute(AdminBookings)}</ProtectedRoute> },
       { path: "guides",       element: <ProtectedRoute role="admin">{lazyRoute(AdminGuides)}</ProtectedRoute> },
+      { path: "users",        element: <ProtectedRoute role="admin">{lazyRoute(AdminUsers)}</ProtectedRoute> },
+      { path: "inbox",        element: <ProtectedRoute role="admin">{lazyRoute(AdminInbox)}</ProtectedRoute> },
     ],
   },
 

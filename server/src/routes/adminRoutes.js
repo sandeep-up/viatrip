@@ -2,15 +2,17 @@ import { Router } from "express";
 
 import * as ctrl from "../controllers/adminController.js";
 import { authRequired, requireRole } from "../middleware/auth.js";
-import { CONTENT_ROLES } from "../config/roles.js";
+import { STAFF_ROLES, BUSINESS_ROLES } from "../config/roles.js";
 
 const router = Router();
 
-// Dashboard stats + contact inbox are content operations (managers + admins).
-router.use(authRequired, requireRole(...CONTENT_ROLES));
+router.use(authRequired);
 
-router.get("/stats", ctrl.getDashboardStats);
-router.get("/contacts", ctrl.listContactMessages);
-router.patch("/contacts/:id/handled", ctrl.markContactHandled);
+// Dashboard overview is visible to both staff roles (each sees relevant metrics).
+router.get("/stats", requireRole(...STAFF_ROLES), ctrl.getDashboardStats);
+
+// Contact-form submissions are customer complaints → business/admin.
+router.get("/contacts", requireRole(...BUSINESS_ROLES), ctrl.listContactMessages);
+router.patch("/contacts/:id/handled", requireRole(...BUSINESS_ROLES), ctrl.markContactHandled);
 
 export default router;

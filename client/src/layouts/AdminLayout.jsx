@@ -29,20 +29,24 @@ import site from "../config/site";
  * navbar & footer are intentionally omitted so admins never confuse the
  * two contexts.
  */
-// `adminOnly: true` items are hidden from managers (they hit an admin guard
-// if navigated to directly anyway).
+// Each item lists the roles allowed to see it.
+//   manager → website content   ·   admin → business/guide operations
 const nav = [
-  { to: "/admin",              label: "Overview",     icon: HiOutlineHome,           end: true },
-  { to: "/admin/bookings",     label: "Bookings",     icon: HiOutlineTicket },
-  { to: "/admin/reviews",      label: "Reviews",      icon: HiOutlineStar },
-  { to: "/admin/packages",     label: "Packages",     icon: HiOutlineCollection },
-  { to: "/admin/destinations", label: "Destinations", icon: HiOutlineLocationMarker },
-  { to: "/admin/gallery",      label: "Gallery",      icon: HiOutlinePhotograph },
-  { to: "/admin/faqs",         label: "FAQs",         icon: HiOutlineQuestionMarkCircle },
-  { to: "/admin/site-content", label: "Site Content", icon: HiOutlineAdjustments },
-  { to: "/admin/inbox",        label: "Inbox",        icon: HiOutlineMail },
-  { to: "/admin/guides",       label: "Guides",       icon: HiOutlineIdentification, adminOnly: true },
-  { to: "/admin/users",        label: "Users",        icon: HiOutlineUsers,          adminOnly: true },
+  { to: "/admin",              label: "Overview",     icon: HiOutlineHome,           end: true, roles: ["manager", "admin"] },
+
+  // --- Website Manager (content) ---
+  { to: "/admin/packages",     label: "Packages",     icon: HiOutlineCollection,          roles: ["manager"] },
+  { to: "/admin/destinations", label: "Destinations", icon: HiOutlineLocationMarker,      roles: ["manager"] },
+  { to: "/admin/gallery",      label: "Gallery",      icon: HiOutlinePhotograph,          roles: ["manager"] },
+  { to: "/admin/faqs",         label: "FAQs",         icon: HiOutlineQuestionMarkCircle,  roles: ["manager"] },
+  { to: "/admin/reviews",      label: "Reviews",      icon: HiOutlineStar,                roles: ["manager"] },
+  { to: "/admin/site-content", label: "Site Content", icon: HiOutlineAdjustments,         roles: ["manager"] },
+
+  // --- Admin (business) ---
+  { to: "/admin/bookings",     label: "Bookings",     icon: HiOutlineTicket,          roles: ["admin"] },
+  { to: "/admin/guides",       label: "Guides",       icon: HiOutlineIdentification,  roles: ["admin"] },
+  { to: "/admin/users",        label: "Users",        icon: HiOutlineUsers,           roles: ["admin"] },
+  { to: "/admin/inbox",        label: "Complaints",   icon: HiOutlineMail,            roles: ["admin"] },
 ];
 
 function AdminLayout() {
@@ -50,8 +54,7 @@ function AdminLayout() {
   const [openDrawer, setOpenDrawer] = useState(false);
   const location = useLocation();
 
-  const isAdmin = user?.role === "admin";
-  const visibleNav = nav.filter((n) => !n.adminOnly || isAdmin);
+  const visibleNav = nav.filter((n) => n.roles.includes(user?.role));
 
   return (
     <div className="min-h-screen bg-cream-50 text-ink-900">

@@ -13,6 +13,7 @@ import StatCard from "../../components/admin/StatCard";
 import DataTable from "../../components/admin/DataTable";
 
 import { adminApi } from "../../services/adminService";
+import { useAuth } from "../../context/AuthContext";
 import { formatINR } from "../../utils/format";
 
 const statusStyle = {
@@ -23,6 +24,10 @@ const statusStyle = {
 };
 
 function AdminOverview() {
+  const { user } = useAuth();
+  const isManager = user?.role === "manager";
+  const isAdmin = user?.role === "admin";
+
   const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
 
@@ -36,7 +41,11 @@ function AdminOverview() {
     <>
       <AdminPageHeader
         title="Overview"
-        subtitle="At-a-glance metrics for the last 30 days and lifetime."
+        subtitle={
+          isManager
+            ? "Your website at a glance — content, catalog and reviews."
+            : "Business at a glance — revenue, bookings, guides and users."
+        }
       />
 
       {error && (
@@ -44,27 +53,31 @@ function AdminOverview() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Revenue · Last 30d"
-          value={formatINR(stats?.revenue.last30d ?? 0)}
-          sub={`Lifetime: ${formatINR(stats?.revenue.lifetime ?? 0)}`}
-          icon={<HiOutlineCurrencyRupee />}
-          accent="saffron"
-        />
-        <StatCard
-          label="Bookings"
-          value={stats?.bookings.total ?? "—"}
-          sub={`${stats?.bookings.confirmed ?? 0} confirmed · ${stats?.bookings.pending ?? 0} pending`}
-          icon={<HiOutlineTicket />}
-          accent="gold"
-        />
-        <StatCard
-          label="Users"
-          value={stats?.users.total ?? "—"}
-          sub={`+ ${stats?.users.admins ?? 0} admins`}
-          icon={<HiOutlineUsers />}
-          accent="ink"
-        />
+        {isAdmin && (
+          <>
+            <StatCard
+              label="Revenue · Last 30d"
+              value={formatINR(stats?.revenue.last30d ?? 0)}
+              sub={`Lifetime: ${formatINR(stats?.revenue.lifetime ?? 0)}`}
+              icon={<HiOutlineCurrencyRupee />}
+              accent="saffron"
+            />
+            <StatCard
+              label="Bookings"
+              value={stats?.bookings.total ?? "—"}
+              sub={`${stats?.bookings.confirmed ?? 0} confirmed · ${stats?.bookings.pending ?? 0} pending`}
+              icon={<HiOutlineTicket />}
+              accent="gold"
+            />
+            <StatCard
+              label="Users & Guides"
+              value={stats?.users.total ?? "—"}
+              sub={`${stats?.users.guides ?? 0} guides · ${stats?.guideApplications?.pending ?? 0} pending`}
+              icon={<HiOutlineUsers />}
+              accent="ink"
+            />
+          </>
+        )}
         <StatCard
           label="Catalog"
           value={stats?.catalog.packages ?? "—"}
@@ -75,32 +88,47 @@ function AdminOverview() {
       </div>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-ink-900/10 bg-white p-6">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-ink-500">Inbox</p>
-          <p className="mt-2 font-heading text-2xl font-bold text-ink-900">
-            {stats?.inbox.contacts ?? "—"} unread messages
-          </p>
-          <p className="text-xs text-ink-500">
-            {stats?.inbox.newsletter ?? "—"} newsletter subscribers
-          </p>
-          <Link
-            to="/admin/inbox"
-            className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-saffron-600 hover:text-saffron-700"
-          >
-            <HiOutlineMail className="h-4 w-4" /> Open inbox →
-          </Link>
-        </div>
+        {isAdmin && (
+          <div className="rounded-2xl border border-ink-900/10 bg-white p-6">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-ink-500">Complaints</p>
+            <p className="mt-2 font-heading text-2xl font-bold text-ink-900">
+              {stats?.inbox.contacts ?? "—"} unread messages
+            </p>
+            <p className="text-xs text-ink-500">
+              {stats?.guideApplications?.pending ?? 0} guide applications pending
+            </p>
+            <Link
+              to="/admin/inbox"
+              className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-saffron-600 hover:text-saffron-700"
+            >
+              <HiOutlineMail className="h-4 w-4" /> Open complaints →
+            </Link>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-ink-900/10 bg-white p-6">
           <p className="text-[10px] font-semibold uppercase tracking-widest text-ink-500">Quick actions</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <QuickLink to="/admin/packages">Manage packages</QuickLink>
-            <QuickLink to="/admin/destinations">Manage destinations</QuickLink>
-            <QuickLink to="/admin/bookings">All bookings</QuickLink>
+            {isManager && (
+              <>
+                <QuickLink to="/admin/packages">Manage packages</QuickLink>
+                <QuickLink to="/admin/destinations">Manage destinations</QuickLink>
+                <QuickLink to="/admin/gallery">Gallery</QuickLink>
+                <QuickLink to="/admin/site-content">Site content</QuickLink>
+              </>
+            )}
+            {isAdmin && (
+              <>
+                <QuickLink to="/admin/bookings">All bookings</QuickLink>
+                <QuickLink to="/admin/guides">Guides</QuickLink>
+                <QuickLink to="/admin/users">Users</QuickLink>
+              </>
+            )}
           </div>
         </div>
       </div>
 
+      {isAdmin && (
       <section className="mt-10">
         <h2 className="mb-4 font-heading text-lg font-bold text-ink-900">Recent bookings</h2>
         <DataTable
@@ -156,6 +184,7 @@ function AdminOverview() {
           ]}
         />
       </section>
+      )}
     </>
   );
 }

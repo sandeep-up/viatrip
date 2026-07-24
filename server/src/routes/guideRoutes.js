@@ -4,7 +4,7 @@ import * as ctrl from "../controllers/guideController.js";
 import { authRequired, requireRole } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { applyGuideSchema, reviewApplicationSchema } from "../validators/guideValidators.js";
-import { ADMIN_ONLY, CONTENT_ROLES, ROLES } from "../config/roles.js";
+import { ADMIN_ONLY, BUSINESS_ROLES, ROLES } from "../config/roles.js";
 
 const router = Router();
 
@@ -16,8 +16,8 @@ router.get("/my-application", authRequired, ctrl.myApplication);
 router.get("/my-bookings", authRequired, requireRole(ROLES.GUIDE), ctrl.myAssignedBookings);
 router.get("/my-profile",  authRequired, requireRole(ROLES.GUIDE), ctrl.myGuideProfile);
 
-// --- Directory (managers + admins, for booking assignment) ---
-router.get("/", authRequired, requireRole(...CONTENT_ROLES), ctrl.listGuides);
+// --- Directory (admin, for booking → guide assignment) ---
+router.get("/", authRequired, requireRole(...BUSINESS_ROLES), ctrl.listGuides);
 
 // --- Application review (admin only) ---
 router.get("/applications", authRequired, requireRole(...ADMIN_ONLY), ctrl.listApplications);
