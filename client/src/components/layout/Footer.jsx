@@ -52,7 +52,7 @@ function Footer() {
               )}
               <span className="h-6 w-px bg-white/20" />
               <span className="text-[10px] uppercase tracking-[0.28em] text-cream-100/70">
-                Pilgrimage Journeys
+                 Where memories begin
               </span>
             </Link>
 
