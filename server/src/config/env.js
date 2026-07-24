@@ -50,6 +50,11 @@ const env = {
     from: process.env.SMTP_FROM || "ViaTrip <no-reply@viatrip.in>",
   },
 
+  resend: {
+    apiKey: process.env.RESEND_API_KEY,
+    from: process.env.RESEND_FROM || "ViaTrip <no-reply@viatrip.in>",
+  },
+
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     apiKey: process.env.CLOUDINARY_API_KEY,

@@ -1,76 +1,65 @@
-import nodemailer from "nodemailer";
-import dns from "node:dns/promises";
+import { Resend } from "resend";
 import env from "../config/env.js";
 
 /**
- * Nodemailer transport, lazily created so the app can boot even if SMTP
- * isn't configured yet (useful in local dev).
- *
- * BULLETPROOF IPv4: we resolve the SMTP host's A record ourselves and connect
- * to the literal IPv4 address, with `tls.servername` set to the real hostname
- * so the certificate still validates. This sidesteps hosts (e.g. Render) whose
- * outbound IPv6 route to Gmail is broken (ENETUNREACH on the ::-address).
+ * Resend client, lazily created so the app can boot even if the API key
+ * isn't configured yet (useful in local dev without email credentials).
  */
-let transporter = null;
+let resend = null;
 
-async function getTransporter() {
-  if (transporter) return transporter;
-  if (!env.smtp.host || !env.smtp.user) {
-    console.warn("[email] SMTP not configured (missing SMTP_HOST/SMTP_USER) — emails will be logged, not sent.");
+function getResendClient() {
+  if (resend) return resend;
+  if (!env.resend.apiKey) {
+    console.warn("[EMAIL] RESEND_API_KEY not configured — emails will be logged, not sent.");
     return null;
   }
-
-  let host = env.smtp.host;
-  try {
-    const { address } = await dns.lookup(env.smtp.host, { family: 4 });
-    console.log(`[email] resolved ${env.smtp.host} → IPv4 ${address}`);
-    host = address;
-  } catch (err) {
-    console.warn(`[email] IPv4 DNS lookup failed for ${env.smtp.host} (${err.message}) — using hostname as-is`);
-  }
-
-  const secure = env.smtp.port === 465;
-  transporter = nodemailer.createTransport({
-    host,                                   // IPv4 literal (or hostname fallback)
-    port: env.smtp.port,
-    secure,
-    auth: { user: env.smtp.user, pass: env.smtp.pass },
-    tls: { servername: env.smtp.host },     // validate cert against the real host
-    connectionTimeout: 15_000,
-    greetingTimeout: 10_000,
-  });
-
-  console.log(`[email] transport ready → ${env.smtp.host}:${env.smtp.port} (secure=${secure}, user=${env.smtp.user})`);
-  return transporter;
+  resend = new Resend(env.resend.apiKey);
+  return resend;
 }
 
 export async function sendMail({ to, subject, html, text }) {
-  const t = await getTransporter();
-  if (!t) {
-    console.log(`[email:mock] → ${to} | ${subject}\n${text || html}`);
+  const client = getResendClient();
+  if (!client) {
+    console.log(`[EMAIL] (mock) → ${to} | ${subject}\n${text || html}`);
     return { mocked: true };
   }
-  console.log(`[email] sending → ${to} | "${subject}"`);
+
+  console.log(`[EMAIL] Preparing email`);
+  console.log(`[EMAIL] Sending email through Resend`);
+
   try {
-    const info = await t.sendMail({ from: env.smtp.from, to, subject, html, text: text || subject });
-    console.log(`[email] ✅ sent → ${to} | messageId=${info.messageId} | response=${info.response}`);
-    return info;
+    const { data, error } = await client.emails.send({
+      from: env.resend.from,
+      to,
+      subject,
+      html,
+      text: text || subject,
+    });
+
+    if (error) {
+      console.error(`[EMAIL] Resend failed`);
+      console.error(`Reason: ${error.message || JSON.stringify(error)}`);
+      throw new Error(error.message || JSON.stringify(error));
+    }
+
+    console.log(`[EMAIL] Email accepted by Resend`);
+    console.log(`[EMAIL] Email ID: ${data.id}`);
+    console.log(`[EMAIL] Email sent successfully`);
+    return data;
   } catch (err) {
-    console.error(`[email] ❌ FAILED → ${to} | ${err.code || ""} ${err.message}`);
+    console.error(`[EMAIL] Resend failed`);
+    console.error(`Reason: ${err.message}`);
     throw err;
   }
 }
 
-/** Boot-time health check — logs whether SMTP can actually connect + auth. */
+/** Boot-time health check — logs whether the Resend API key is present. */
 export async function verifyEmailTransport() {
-  const t = await getTransporter();
-  if (!t) return;
-  try {
-    await t.verify();
-    console.log("[email] ✅ SMTP connection verified — ready to send OTP emails");
-  } catch (err) {
-    console.error(`[email] ❌ SMTP verify FAILED at startup: ${err.code || ""} ${err.message}`);
+  if (!env.resend.apiKey) {
+    console.warn("[EMAIL] RESEND_API_KEY is not set — email sending is disabled.");
+    return;
   }
+  console.log(`[EMAIL] Resend client ready — from=${env.resend.from}`);
 }
 
 export function otpEmailTemplate({ name, code, minutes }) {
