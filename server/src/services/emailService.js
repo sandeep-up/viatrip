@@ -18,6 +18,10 @@ function getTransporter() {
     port: env.smtp.port,
     secure: env.smtp.port === 465,
     auth: { user: env.smtp.user, pass: env.smtp.pass },
+    // Force IPv4: some hosts (e.g. Render) have a broken outbound IPv6 route
+    // to Gmail's SMTP servers, causing ENETUNREACH/ETIMEDOUT on connect.
+    family: 4,
+    connectionTimeout: 15_000,
   });
   return transporter;
 }
