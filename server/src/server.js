@@ -6,10 +6,14 @@ dns.setDefaultResultOrder("ipv4first");
 
 import env from "./config/env.js";
 import { connectDB } from "./config/db.js";
+import { verifyEmailTransport } from "./services/emailService.js";
 import app from "./app.js";
 
 async function start() {
   await connectDB();
+
+  // Log SMTP health at boot (non-blocking) so email issues are visible early.
+  verifyEmailTransport().catch(() => {});
 
   const server = app.listen(env.port, () => {
     console.log(`[viatrip] API listening on http://localhost:${env.port}`);

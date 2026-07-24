@@ -1,44 +1,76 @@
 import nodemailer from "nodemailer";
+import dns from "node:dns/promises";
 import env from "../config/env.js";
 
 /**
  * Nodemailer transport, lazily created so the app can boot even if SMTP
  * isn't configured yet (useful in local dev).
+ *
+ * BULLETPROOF IPv4: we resolve the SMTP host's A record ourselves and connect
+ * to the literal IPv4 address, with `tls.servername` set to the real hostname
+ * so the certificate still validates. This sidesteps hosts (e.g. Render) whose
+ * outbound IPv6 route to Gmail is broken (ENETUNREACH on the ::-address).
  */
 let transporter = null;
 
-function getTransporter() {
+async function getTransporter() {
   if (transporter) return transporter;
   if (!env.smtp.host || !env.smtp.user) {
-    console.warn("[email] SMTP not configured — emails will be logged, not sent.");
+    console.warn("[email] SMTP not configured (missing SMTP_HOST/SMTP_USER) — emails will be logged, not sent.");
     return null;
   }
+
+  let host = env.smtp.host;
+  try {
+    const { address } = await dns.lookup(env.smtp.host, { family: 4 });
+    console.log(`[email] resolved ${env.smtp.host} → IPv4 ${address}`);
+    host = address;
+  } catch (err) {
+    console.warn(`[email] IPv4 DNS lookup failed for ${env.smtp.host} (${err.message}) — using hostname as-is`);
+  }
+
+  const secure = env.smtp.port === 465;
   transporter = nodemailer.createTransport({
-    host: env.smtp.host,
+    host,                                   // IPv4 literal (or hostname fallback)
     port: env.smtp.port,
-    secure: env.smtp.port === 465,
+    secure,
     auth: { user: env.smtp.user, pass: env.smtp.pass },
-    // Force IPv4: some hosts (e.g. Render) have a broken outbound IPv6 route
-    // to Gmail's SMTP servers, causing ENETUNREACH/ETIMEDOUT on connect.
-    family: 4,
+    tls: { servername: env.smtp.host },     // validate cert against the real host
     connectionTimeout: 15_000,
+    greetingTimeout: 10_000,
   });
+
+  console.log(`[email] transport ready → ${env.smtp.host}:${env.smtp.port} (secure=${secure}, user=${env.smtp.user})`);
   return transporter;
 }
 
 export async function sendMail({ to, subject, html, text }) {
-  const t = getTransporter();
+  const t = await getTransporter();
   if (!t) {
     console.log(`[email:mock] → ${to} | ${subject}\n${text || html}`);
     return { mocked: true };
   }
-  return t.sendMail({
-    from: env.smtp.from,
-    to,
-    subject,
-    html,
-    text: text || subject,
-  });
+  console.log(`[email] sending → ${to} | "${subject}"`);
+  try {
+    const info = await t.sendMail({ from: env.smtp.from, to, subject, html, text: text || subject });
+    console.log(`[email] ✅ sent → ${to} | messageId=${info.messageId} | response=${info.response}`);
+    return info;
+  } catch (err) {
+    console.error(`[email] ❌ FAILED → ${to} | ${err.code || ""} ${err.message}`);
+    throw err;
+  }
+}
+
+/** Boot-time health check — logs whether SMTP can actually connect + auth. */
+export async function verifyEmailTransport() {
+  const t = await getTransporter();
+  if (!t) return;
+  try {
+    await t.verify();
+    console.log("[email] ✅ SMTP connection verified — ready to send OTP emails");
+  } catch (err) {
+    console.error(`[email] ❌ SMTP verify FAILED at startup: ${err.code || ""} ${err.message}`);
+  }
 }
 
 export function otpEmailTemplate({ name, code, minutes }) {

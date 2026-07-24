@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { HiOutlineMail, HiOutlineUser, HiOutlinePhone, HiKey } from "react-icons/hi";
+import { HiOutlineMail, HiOutlineUser, HiOutlinePhone, HiOutlineLockClosed, HiKey } from "react-icons/hi";
 
 import PageHeader from "../../components/common/PageHeader";
 import Section from "../../components/ui/Section";
@@ -9,31 +9,35 @@ import GoogleSignInButton from "../../components/auth/GoogleSignInButton";
 import { useAuth } from "../../context/AuthContext";
 
 /**
- * OTP-only signup. The user enters name + email (+ optional phone), receives a
- * one-time code by email, and verifying it creates a fully email-verified
- * account and logs them in. No password is set at signup — customers use
- * passwordless email OTP to sign in later (staff use password login).
+ * Signup = details + password, but the account is only VERIFIED (and fully
+ * usable) once the email OTP is confirmed.
+ *
+ * Stage 1: name + email + password (+ optional phone) → creates the account
+ *          (unverified) and emails a code.
+ * Stage 2: enter the code → email verified → off to the dashboard.
+ * Phone can be verified later from the account page (email is required now).
  */
 function Register() {
-  const { beginOtp, verifyOtp } = useAuth();
+  const { register, confirmVerification, sendVerification } = useAuth();
   const navigate = useNavigate();
 
   const [stage, setStage] = useState("details"); // details | code
-  const [form, setForm] = useState({ name: "", email: "", phone: "" });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const update = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
-  const sendCode = async (e) => {
+  const createAccount = async (e) => {
     e.preventDefault();
     setError(""); setBusy(true);
     try {
-      await beginOtp({ channel: "email", destination: form.email });
-      setStage("code");
+      const session = await register(form); // creates unverified account + emails OTP + logs in
+      if (session?.requiresEmailVerification) setStage("code");
+      else navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || "Could not send verification code");
+      setError(err.response?.data?.message || "Could not create your account");
     } finally { setBusy(false); }
   };
 
@@ -41,26 +45,25 @@ function Register() {
     e.preventDefault();
     setError(""); setBusy(true);
     try {
-      await verifyOtp({
-        channel: "email",
-        destination: form.email,
-        code,
-        name: form.name || undefined,
-        phone: form.phone || undefined,
-      });
+      await confirmVerification("email", code);
       navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || "Incorrect or expired code");
     } finally { setBusy(false); }
   };
 
+  const resend = async () => {
+    setError(""); setBusy(true);
+    try { await sendVerification("email"); } catch { /* ignore */ } finally { setBusy(false); }
+  };
+
   return (
     <>
-      <Seo title="Create your account" description="Sign up for ViaTrip with a one-time email code." />
+      <Seo title="Create your account" description="Sign up for ViaTrip — verified by a one-time email code." />
       <PageHeader
         eyebrow="Get Started"
         title="Create your ViaTrip account"
-        description="Sign up in seconds with a one-time code sent to your email — no password needed."
+        description="Set your details and password, then confirm the code we email you."
         crumbs={[{ label: "Home", to: "/" }, { label: "Register", to: "/register" }]}
       />
 
@@ -69,23 +72,25 @@ function Register() {
           {error && <p className="mb-5 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-700">{error}</p>}
 
           {stage === "details" ? (
-            <form onSubmit={sendCode} className="space-y-4">
+            <form onSubmit={createAccount} className="space-y-4">
               <Field label="Full name" icon={<HiOutlineUser />}>
                 <input required autoFocus value={form.name} onChange={update("name")} className={inputClass} placeholder="Ram Sharma" />
               </Field>
-              <Field label="Email" icon={<HiOutlineMail />}>
+              <Field label="Email (required)" icon={<HiOutlineMail />}>
                 <input required type="email" autoComplete="email" value={form.email} onChange={update("email")} className={inputClass} placeholder="you@example.com" />
               </Field>
-              <Field label="Phone (optional)" icon={<HiOutlinePhone />}>
+              <Field label="Phone (verify later, optional)" icon={<HiOutlinePhone />}>
                 <input type="tel" autoComplete="tel" value={form.phone} onChange={update("phone")} className={inputClass} placeholder="+91 98765 43210" />
               </Field>
-              <SubmitButton busy={busy}>Send verification code</SubmitButton>
+              <Field label="Password" icon={<HiOutlineLockClosed />}>
+                <input required type="password" minLength={8} autoComplete="new-password" value={form.password} onChange={update("password")} className={inputClass} placeholder="At least 8 characters" />
+              </Field>
+              <SubmitButton busy={busy}>Create account</SubmitButton>
             </form>
           ) : (
             <form onSubmit={confirm} className="space-y-4">
               <p className="rounded-xl bg-cream-100 p-3 text-xs text-ink-500">
-                We sent a 6-digit code to <strong className="text-ink-900">{form.email}</strong>.
-                <button type="button" onClick={() => setStage("details")} className="ml-2 font-semibold text-saffron-600 hover:underline">Change</button>
+                Almost done! Enter the 6-digit code sent to <strong className="text-ink-900">{form.email}</strong> to finish signing up.
               </p>
               <Field label="6-digit code" icon={<HiKey />}>
                 <input
@@ -96,8 +101,8 @@ function Register() {
                   placeholder="••••••"
                 />
               </Field>
-              <SubmitButton busy={busy}>Verify & create account</SubmitButton>
-              <button type="button" onClick={sendCode} disabled={busy} className="w-full text-center text-xs font-semibold text-saffron-600 hover:underline">
+              <SubmitButton busy={busy}>Verify & finish signup</SubmitButton>
+              <button type="button" onClick={resend} disabled={busy} className="w-full text-center text-xs font-semibold text-saffron-600 hover:underline">
                 Resend code
               </button>
             </form>
