@@ -75,7 +75,7 @@ function Navbar() {
               scrolled ? "text-ink-500" : "text-white/80"
             }`}
           >
-            Pilgrimage Journeys
+            Where Memories Begin
           </span>
         </Link>
 
