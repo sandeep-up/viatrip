@@ -35,6 +35,17 @@ const footerColumnSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/** Site-wide default cancellation slab (mirrors Package.cancellationRules). */
+const cancellationRuleSchema = new mongoose.Schema(
+  {
+    daysBefore: { type: Number, required: true, min: 0 },
+    deductionType: { type: String, enum: ["percent", "fixed"], default: "percent" },
+    deductionValue: { type: Number, required: true, min: 0 },
+    label: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
 const siteContentSchema = new mongoose.Schema(
   {
     // Guarantees a single row: every write targets { key: "singleton" }.
@@ -123,6 +134,27 @@ const siteContentSchema = new mongoose.Schema(
       // SMS gateway is configured, otherwise customers can't receive the code.
       requireEmailVerification: { type: Boolean, default: true },
       requirePhoneVerification: { type: Boolean, default: false },
+
+      /**
+       * Default refund slabs, used for packages that don't define their own.
+       * Mirrors the published refund policy: free ≥15 days out, 50% kept
+       * between 7–14 days, nothing refunded inside 7 days.
+       */
+      cancellationRules: {
+        type: [cancellationRuleSchema],
+        default: () => [
+          { daysBefore: 15, deductionType: "percent", deductionValue: 0,   label: "15+ days before departure — full refund" },
+          { daysBefore: 7,  deductionType: "percent", deductionValue: 50,  label: "7–14 days before departure — 50% refund" },
+          { daysBefore: 0,  deductionType: "percent", deductionValue: 100, label: "Less than 7 days before departure — non-refundable" },
+        ],
+      },
+
+      /**
+       * When true, a customer cancellation is sent straight to Razorpay without
+       * waiting for an admin to approve it (targets the "refund within 24h"
+       * commitment). Turn off to review every refund manually.
+       */
+      autoApproveRefunds: { type: Boolean, default: true },
     },
 
     // --- Policy pages (editable long-form text; rendered as paragraphs) ---

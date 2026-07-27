@@ -8,13 +8,15 @@ import { useSite } from "../../context/SiteContext";
  * All math is local — the server re-computes on booking creation (using the
  * same admin-configured tax rate) so a tampered client can't change the price.
  */
-function PriceSummary({ pkg, passengers, travelDate }) {
+function PriceSummary({ pkg, passengers, travelDate, pricePerPerson, discount = 0 }) {
   const site = useSite();
   const taxRate = (site.booking?.taxPercent ?? 5) / 100;
   const pax = Math.max(passengers, 1);
-  const subtotal = pkg.price * pax;
-  const taxes = Math.round(subtotal * taxRate);
-  const total = subtotal + taxes;
+  const unit = pricePerPerson ?? pkg.price;
+  const subtotal = unit * pax;
+  const appliedDiscount = Math.min(discount, subtotal);
+  const taxes = Math.round((subtotal - appliedDiscount) * taxRate);
+  const total = subtotal - appliedDiscount + taxes;
 
   return (
     <aside className="lg:sticky lg:top-28 lg:h-fit">
@@ -38,7 +40,10 @@ function PriceSummary({ pkg, passengers, travelDate }) {
           </ul>
 
           <div className="mt-6 space-y-2 border-t border-cream-200 pt-5 text-sm">
-            <Line label={`${formatINR(pkg.price)} × ${pax}`} value={formatINR(subtotal)} />
+            <Line label={`${formatINR(unit)} × ${pax}`} value={formatINR(subtotal)} />
+            {appliedDiscount > 0 && (
+              <Line label="Coupon discount" value={`− ${formatINR(appliedDiscount)}`} discount />
+            )}
             <Line label="Taxes & fees" value={formatINR(taxes)} muted />
             <Line label="Total" value={formatINR(total)} bold />
           </div>
@@ -64,13 +69,13 @@ function Row({ icon, label, value }) {
   );
 }
 
-function Line({ label, value, bold, muted }) {
+function Line({ label, value, bold, muted, discount }) {
   return (
     <div className="flex items-baseline justify-between">
-      <span className={`text-sm ${muted ? "text-ink-500" : "text-ink-900"} ${bold ? "font-heading text-lg font-bold" : ""}`}>
+      <span className={`text-sm ${discount ? "text-emerald-700" : muted ? "text-ink-500" : "text-ink-900"} ${bold ? "font-heading text-lg font-bold" : ""}`}>
         {label}
       </span>
-      <span className={`${bold ? "font-heading text-lg font-bold text-ink-900" : muted ? "text-ink-500" : "text-ink-900"}`}>
+      <span className={`${bold ? "font-heading text-lg font-bold text-ink-900" : discount ? "font-semibold text-emerald-700" : muted ? "text-ink-500" : "text-ink-900"}`}>
         {value}
       </span>
     </div>

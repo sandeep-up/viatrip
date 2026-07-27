@@ -17,6 +17,9 @@ import Package from "../models/Package.js";
 import User from "../models/User.js";
 import SiteContent from "../models/SiteContent.js";
 import Faq from "../models/Faq.js";
+import PickupPoint from "../models/PickupPoint.js";
+import Slot from "../models/Slot.js";
+import Coupon from "../models/Coupon.js";
 
 const PLACEHOLDER = "https://placehold.co/1200x800/E77817/FBF6EC?text=ViaTrip";
 
@@ -246,6 +249,38 @@ const packagesSeed = (destMap) => [
   },
 ];
 
+// Reusable boarding points across the sacred cities + a Delhi hub.
+const pickupPointsSeed = [
+  { name: "Varanasi Junction (Cantt) — Gate 1", city: "Varanasi", address: "Varanasi Cantt Railway Station, Varanasi", reportingTime: "06:30 AM", mapUrl: "https://www.google.com/maps?q=Varanasi+Junction" },
+  { name: "Lal Bahadur Shastri Airport", city: "Varanasi", address: "Babatpur, Varanasi", reportingTime: "07:00 AM", mapUrl: "https://www.google.com/maps?q=Varanasi+Airport" },
+  { name: "Ayodhya Dham Junction", city: "Ayodhya", address: "Ayodhya Dham Railway Station", reportingTime: "07:00 AM", mapUrl: "https://www.google.com/maps?q=Ayodhya+Dham+Junction" },
+  { name: "Prayagraj Junction", city: "Prayagraj", address: "Prayagraj Junction Railway Station", reportingTime: "06:00 AM", mapUrl: "https://www.google.com/maps?q=Prayagraj+Junction" },
+  { name: "Mathura Junction", city: "Mathura", address: "Mathura Junction Railway Station", reportingTime: "07:30 AM", mapUrl: "https://www.google.com/maps?q=Mathura+Junction" },
+  { name: "Vrindavan — ISKCON Gate", city: "Vrindavan", address: "ISKCON Temple, Bhaktivedanta Swami Marg", reportingTime: "08:00 AM", mapUrl: "https://www.google.com/maps?q=ISKCON+Vrindavan" },
+  { name: "Delhi — Kashmere Gate ISBT", city: "Delhi", address: "Kashmere Gate Inter State Bus Terminal, Delhi", reportingTime: "05:00 AM", mapUrl: "https://www.google.com/maps?q=Kashmere+Gate+ISBT" },
+];
+
+const couponsSeed = [
+  {
+    code: "WELCOME10",
+    description: "10% off your first yatra (up to ₹1500).",
+    type: "percent",
+    value: 10,
+    maxDiscount: 1500,
+    minAmount: 5000,
+    perUserLimit: 1,
+    isActive: true,
+  },
+  {
+    code: "SAVE500",
+    description: "Flat ₹500 off on bookings above ₹8000.",
+    type: "fixed",
+    value: 500,
+    minAmount: 8000,
+    isActive: true,
+  },
+];
+
 /** Create a staff user if one with that email doesn't already exist. */
 async function ensureUser({ name, email, role, password }) {
   const existing = await User.findOne({ email });
@@ -266,7 +301,9 @@ async function ensureUser({ name, email, role, password }) {
  * HTTP endpoint, so it must be side-effect-free w.r.t. the connection.
  */
 export async function seedDatabase() {
-  console.log("[seed] Wiping destinations & packages…");
+  console.log("[seed] Wiping destinations, packages, pickup points & departures…");
+  await Slot.deleteMany({});
+  await PickupPoint.deleteMany({});
   await Package.deleteMany({});
   await Destination.deleteMany({});
 
@@ -274,8 +311,42 @@ export async function seedDatabase() {
   const destDocs = await Destination.insertMany(destinationsSeed);
   const destMap = Object.fromEntries(destDocs.map((d) => [d.slug, d._id]));
 
+  console.log("[seed] Inserting pickup points…");
+  const pickupDocs = await PickupPoint.insertMany(pickupPointsSeed);
+  const pickupByCity = pickupDocs.reduce((acc, p) => {
+    (acc[p.city] ||= []).push(p._id);
+    return acc;
+  }, {});
+
   console.log("[seed] Inserting packages…");
-  await Package.insertMany(packagesSeed(destMap));
+  // Attach pickup points to each package by matching the cities it covers.
+  const packages = packagesSeed(destMap).map((p) => {
+    const cities = new Set((p.hotels || []).map((h) => h.city));
+    const pickupPoints = [...cities].flatMap((c) => pickupByCity[c] || []);
+    // Always include the Delhi hub as a convenience boarding option.
+    pickupPoints.push(...(pickupByCity.Delhi || []));
+    return { ...p, pickupPoints: [...new Set(pickupPoints.map(String))] };
+  });
+  const packageDocs = await Package.insertMany(packages);
+
+  console.log("[seed] Creating upcoming departures (slots)…");
+  const now = Date.now();
+  const dayMs = 86_400_000;
+  const slotDocs = packageDocs.flatMap((pkg) =>
+    [12, 26, 40].map((offset) => ({
+      package: pkg._id,
+      date: new Date(now + offset * dayMs),
+      capacity: 20,
+      seatsBooked: 0,
+      pickupPoints: pkg.pickupPoints,
+      status: "open",
+    }))
+  );
+  await Slot.insertMany(slotDocs);
+
+  console.log("[seed] Seeding sample coupon…");
+  await Coupon.deleteMany({});
+  await Coupon.insertMany(couponsSeed);
 
   console.log("[seed] Ensuring staff accounts…");
   await ensureUser({ name: "ViaTrip Admin",   email: "admin@viatrip.in",   role: "admin",   password: "ChangeMe@123" });
@@ -408,7 +479,21 @@ const siteContentSeed = {
     entity: "ViaTrip Journeys Pvt. Ltd.",
     gstin: "09AABCV1234A1Z5",
   },
-  booking: { taxPercent: 5, advancePercent: 25, currency: "INR" },
+  // NOTE: $set replaces this whole subdocument, so schema defaults do NOT
+  // apply on re-seed — the cancellation slabs must be listed explicitly here.
+  booking: {
+    taxPercent: 5,
+    advancePercent: 25,
+    currency: "INR",
+    requireEmailVerification: true,
+    requirePhoneVerification: false,
+    autoApproveRefunds: true,
+    cancellationRules: [
+      { daysBefore: 15, deductionType: "percent", deductionValue: 0,   label: "15+ days before departure — full refund" },
+      { daysBefore: 7,  deductionType: "percent", deductionValue: 50,  label: "7–14 days before departure — 50% refund" },
+      { daysBefore: 0,  deductionType: "percent", deductionValue: 100, label: "Less than 7 days before departure — non-refundable" },
+    ],
+  },
   policies: {
     helpCenter:
       "Welcome to the ViaTrip Help Center.\n\nNeed assistance with a booking, payment, or your yatra? Our support team is available Monday to Saturday, 9:00 AM to 8:00 PM IST.\n\nCall or WhatsApp us using the numbers on our Contact page, or email hello@viatrip.in and we'll respond within a few hours.\n\nCommon topics: booking a package, rescheduling, cancellations & refunds, payment issues, and guide assistance. For anything else, just reach out — a real person will help you.",

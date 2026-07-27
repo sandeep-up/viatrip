@@ -56,7 +56,32 @@ export const bookingsApi = {
   verify:      (payload)        => api.post("/bookings/verify", payload).then(unwrap),
   mine:        ()               => api.get("/bookings/mine").then(unwrap),
   detail:      (id)             => api.get(`/bookings/mine/${id}`).then(unwrap),
-  cancel:      (id)             => api.post(`/bookings/mine/${id}/cancel`).then(unwrap),
+  voucher:     (id)             => api.get(`/bookings/mine/${id}/voucher`).then(unwrap),
+  // Preview the refund before committing to a cancellation.
+  cancellationQuote: (id)       => api.get(`/bookings/mine/${id}/cancellation-quote`).then(unwrap),
+  cancel:      (id, reason)     => api.post(`/bookings/mine/${id}/cancel`, { reason }).then(unwrap),
+};
+
+/** A customer's own refunds. */
+export const refundsApi = {
+  mine: () => api.get("/refunds/mine").then(unwrap),
+};
+
+/** Departures (bookable slots) for a package — by id or slug. */
+export const slotsApi = {
+  forPackage: (packageIdOrSlug) => api.get(`/slots/package/${packageIdOrSlug}`).then(unwrap),
+  get:        (id)              => api.get(`/slots/${id}`).then(unwrap),
+};
+
+/** Active pickup / boarding points. */
+export const pickupPointsApi = {
+  list: (city) => api.get("/pickup-points", { params: city ? { city } : {} }).then(unwrap),
+};
+
+/** Coupon validation (returns { code, description, discount } or throws). */
+export const couponsApi = {
+  validate: ({ code, packageId, subtotal }) =>
+    api.post("/coupons/validate", { code, packageId, subtotal }).then(unwrap),
 };
 
 export const miscApi = {

@@ -180,6 +180,16 @@ function AdminSiteContent() {
             <input type="checkbox" checked={Boolean(booking.requirePhoneVerification)} onChange={(e) => setField("booking", "requirePhoneVerification", e.target.checked)} className="h-4 w-4 rounded" />
             Require phone verification before booking (needs an SMS gateway)
           </label>
+          <label className="flex items-center gap-2 text-sm text-ink-900">
+            <input type="checkbox" checked={booking.autoApproveRefunds !== false} onChange={(e) => setField("booking", "autoApproveRefunds", e.target.checked)} className="h-4 w-4 rounded" />
+            Auto-approve refunds (pay out immediately on cancellation — targets the 24-hour promise)
+          </label>
+          <JsonField
+            label="Default refund slabs [{daysBefore, deductionType, deductionValue, label}] — packages may override"
+            rows={10}
+            value={booking.cancellationRules}
+            onChange={(v) => setField("booking", "cancellationRules", v || [])}
+          />
         </Card>
 
         {/* Policy pages */}

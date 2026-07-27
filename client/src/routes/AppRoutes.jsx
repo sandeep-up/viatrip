@@ -20,6 +20,7 @@ const Register            = lazy(() => import("../pages/Register/Register"));
 const Dashboard           = lazy(() => import("../pages/Dashboard/Dashboard"));
 const Booking             = lazy(() => import("../pages/Booking/Booking"));
 const BookingConfirmation = lazy(() => import("../pages/Booking/BookingConfirmation"));
+const Voucher             = lazy(() => import("../pages/Booking/Voucher"));
 const NotFound            = lazy(() => import("../pages/NotFound/NotFound"));
 
 // Admin is its own chunk tree — visitors to the public site never download
@@ -36,6 +37,10 @@ const AdminGallery        = lazy(() => import("../pages/Admin/AdminGallery"));
 const AdminFaqs           = lazy(() => import("../pages/Admin/AdminFaqs"));
 const AdminSiteContent    = lazy(() => import("../pages/Admin/AdminSiteContent"));
 const AdminGuides         = lazy(() => import("../pages/Admin/AdminGuides"));
+const AdminPickupPoints   = lazy(() => import("../pages/Admin/AdminPickupPoints"));
+const AdminSlots          = lazy(() => import("../pages/Admin/AdminSlots"));
+const AdminCoupons        = lazy(() => import("../pages/Admin/AdminCoupons"));
+const AdminRefunds        = lazy(() => import("../pages/Admin/AdminRefunds"));
 
 const GuideDashboard      = lazy(() => import("../pages/Guide/GuideDashboard"));
 const BecomeGuide         = lazy(() => import("../pages/Guide/BecomeGuide"));
@@ -101,6 +106,14 @@ const router = createBrowserRouter([
     ],
   },
 
+  // -------------------- Printable voucher --------------------
+  // Deliberately outside MainLayout: the navbar/footer must not appear on a
+  // printed voucher, and the page renders its own standalone chrome.
+  {
+    path: "/booking/:id/voucher",
+    element: <ProtectedRoute>{lazyRoute(Voucher)}</ProtectedRoute>,
+  },
+
   // -------------------- Admin panel --------------------
   {
     path: "/admin",
@@ -121,9 +134,13 @@ const router = createBrowserRouter([
       { path: "faqs",         element: <ProtectedRoute role="manager">{lazyRoute(AdminFaqs)}</ProtectedRoute> },
       { path: "reviews",      element: <ProtectedRoute role="manager">{lazyRoute(AdminReviews)}</ProtectedRoute> },
       { path: "site-content", element: <ProtectedRoute role="manager">{lazyRoute(AdminSiteContent)}</ProtectedRoute> },
+      { path: "pickup-points",element: <ProtectedRoute role="manager">{lazyRoute(AdminPickupPoints)}</ProtectedRoute> },
+      { path: "departures",   element: <ProtectedRoute role="manager">{lazyRoute(AdminSlots)}</ProtectedRoute> },
+      { path: "coupons",      element: <ProtectedRoute role="manager">{lazyRoute(AdminCoupons)}</ProtectedRoute> },
 
       // Admin (business) — managers are blocked from these.
       { path: "bookings",     element: <ProtectedRoute role="admin">{lazyRoute(AdminBookings)}</ProtectedRoute> },
+      { path: "refunds",      element: <ProtectedRoute role="admin">{lazyRoute(AdminRefunds)}</ProtectedRoute> },
       { path: "guides",       element: <ProtectedRoute role="admin">{lazyRoute(AdminGuides)}</ProtectedRoute> },
       { path: "users",        element: <ProtectedRoute role="admin">{lazyRoute(AdminUsers)}</ProtectedRoute> },
       { path: "inbox",        element: <ProtectedRoute role="admin">{lazyRoute(AdminInbox)}</ProtectedRoute> },
