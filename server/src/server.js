@@ -3,6 +3,7 @@ import env from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import { verifyEmailTransport } from "./services/emailService.js";
 import { autoAssignGuides } from "./services/guideService.js";
+import { releaseAbandonedBookings } from "./services/bookingMaintenanceService.js";
 import app from "./app.js";
 
 /**
@@ -24,6 +25,23 @@ async function runAutoAssign() {
   }
 }
 
+/**
+ * Return seats held by abandoned checkouts (unpaid after 30 min) so a closed
+ * payment window doesn't permanently shrink a departure's availability.
+ */
+let sweeperRunning = false;
+async function runSeatSweeper() {
+  if (sweeperRunning) return;
+  sweeperRunning = true;
+  try {
+    await releaseAbandonedBookings(30);
+  } catch (err) {
+    console.error("[seat-sweeper] error:", err.message);
+  } finally {
+    sweeperRunning = false;
+  }
+}
+
 async function start() {
   await connectDB();
 
@@ -38,6 +56,10 @@ async function start() {
   // Guide auto-assignment scheduler.
   runAutoAssign();
   setInterval(runAutoAssign, 15 * 60 * 1000).unref();
+
+  // Abandoned-checkout seat reclaim.
+  runSeatSweeper();
+  setInterval(runSeatSweeper, 5 * 60 * 1000).unref();
 
   // Graceful shutdown
   const shutdown = (signal) => {

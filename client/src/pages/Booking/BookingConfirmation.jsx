@@ -106,8 +106,9 @@ function BookingConfirmation() {
           </div>
 
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Button to="/dashboard" variant="primary" size="lg">Go to my dashboard</Button>
-            <Button to="/packages"  variant="outline" size="lg">Browse more yatras</Button>
+            <Button to={`/booking/${booking._id}/voucher`} variant="primary" size="lg">View travel voucher</Button>
+            <Button to="/dashboard" variant="outline" size="lg">Go to my dashboard</Button>
+            <Button to="/packages"  variant="ghost" size="lg">Browse more yatras</Button>
           </div>
 
           <p className="mt-6 text-center text-xs text-ink-500">

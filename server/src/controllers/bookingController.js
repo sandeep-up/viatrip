@@ -5,6 +5,11 @@ import { ok } from "../utils/ApiResponse.js";
 import Booking from "../models/Booking.js";
 import Package from "../models/Package.js";
 import User from "../models/User.js";
+import Slot from "../models/Slot.js";
+import PickupPoint from "../models/PickupPoint.js";
+import Coupon from "../models/Coupon.js";
+import Refund from "../models/Refund.js";
+import AuditLog from "../models/AuditLog.js";
 import SiteContent from "../models/SiteContent.js";
 
 import {
@@ -12,14 +17,61 @@ import {
   verifySignature,
   publicKey,
 } from "../services/razorpayService.js";
+import { buildVoucher } from "../services/voucherService.js";
+import { quoteRefund } from "../services/refundService.js";
+import { processRefund } from "../services/refundProcessor.js";
+
+/**
+ * Atomically reserve `seats` on a departure. The conditional update guarantees
+ * two concurrent checkouts can never oversell the last seat — Mongo evaluates
+ * the availability predicate and the $inc as a single document operation.
+ * Returns the updated slot, or null if it just sold out / went away.
+ */
+async function reserveSeats(slotId, packageId, seats) {
+  return Slot.findOneAndUpdate(
+    {
+      _id: slotId,
+      package: packageId,
+      status: "open",
+      date: { $gte: new Date() },
+      $expr: { $gte: [{ $subtract: ["$capacity", "$seatsBooked"] }, seats] },
+    },
+    { $inc: { seatsBooked: seats } },
+    { new: true }
+  );
+}
+
+/** Release seats a booking is holding, idempotently (guards double-release). */
+async function releaseSeats(booking) {
+  if (booking.slot && booking.seatsReserved && booking.seats > 0) {
+    await Slot.updateOne({ _id: booking.slot }, { $inc: { seatsBooked: -booking.seats } });
+    booking.seatsReserved = false;
+  }
+}
 
 /**
  * Create a booking + Razorpay order in one call. The booking is saved with
  * `status: pending_payment` — the client then opens Razorpay checkout and
  * calls `POST /bookings/verify` on success.
+ *
+ * Seats are reserved on the chosen departure BEFORE the order is created, so an
+ * overbooking is impossible. If anything downstream fails, the seats are
+ * released again.
  */
 export const createBooking = asyncHandler(async (req, res) => {
-  const { packageId, travelDate, passengers, contact, notes } = req.body;
+  const {
+    packageId,
+    slotId,
+    travelDate,
+    passengers,
+    contact,
+    emergencyContact,
+    pickupPointId,
+    roomPreference,
+    mealPreference,
+    couponCode,
+    notes,
+  } = req.body;
 
   const pkg = await Package.findById(packageId);
   if (!pkg || !pkg.isActive) throw ApiError.notFound("Package not available");
@@ -37,53 +89,132 @@ export const createBooking = asyncHandler(async (req, res) => {
     throw ApiError.forbidden("Please verify your phone number before booking.");
   }
 
+  const seats = passengers.length;
+
+  // --- Resolve departure + effective travel date + per-person price ---------
+  let slotDoc = null;
+  let effectiveDate = travelDate;
+  let pricePerPerson = pkg.price;
+
+  if (slotId) {
+    // Look up first (for price/pickup validation) then reserve atomically.
+    const slot = await Slot.findOne({ _id: slotId, package: pkg._id });
+    if (!slot || slot.status !== "open") throw ApiError.notFound("That departure isn't available.");
+    if (slot.priceOverride != null) pricePerPerson = slot.priceOverride;
+    effectiveDate = slot.date;
+
+    // If the departure restricts pickup points, enforce membership.
+    if (pickupPointId && slot.pickupPoints?.length) {
+      const allowed = slot.pickupPoints.some((id) => id.toString() === pickupPointId);
+      if (!allowed) throw ApiError.badRequest("Selected pickup point isn't offered on this departure.");
+    }
+  }
+
+  // --- Validate pickup + preferences ---------------------------------------
+  let pickupPoint = null;
+  if (pickupPointId) {
+    pickupPoint = await PickupPoint.findOne({ _id: pickupPointId, isActive: true }).lean();
+    if (!pickupPoint) throw ApiError.badRequest("Selected pickup point isn't available.");
+  }
+  if (roomPreference && pkg.roomOptions?.length && !pkg.roomOptions.includes(roomPreference)) {
+    throw ApiError.badRequest("Invalid room preference.");
+  }
+  if (mealPreference && pkg.mealOptions?.length && !pkg.mealOptions.includes(mealPreference)) {
+    throw ApiError.badRequest("Invalid meal preference.");
+  }
+
+  // --- Pricing (coupon applied on the subtotal, tax on the discounted base) -
+  const subtotal = pricePerPerson * seats;
+
+  let discount = 0;
+  let couponSnapshot = { code: null, couponId: null };
+  if (couponCode) {
+    const coupon = await Coupon.findOne({ code: String(couponCode).toUpperCase().trim() });
+    if (!coupon) throw ApiError.badRequest("That coupon code isn't valid.");
+    const userUsage = await Booking.countDocuments({
+      user: req.user._id,
+      "coupon.couponId": coupon._id,
+      status: { $ne: "cancelled" },
+    });
+    const result = coupon.evaluate({ subtotal, packageId: pkg._id, userUsage });
+    if (!result.ok) throw ApiError.badRequest(result.message);
+    discount = result.discount;
+    couponSnapshot = { code: coupon.code, couponId: coupon._id };
+  }
+
   const taxPercent = site.booking?.taxPercent ?? 5;
+  const taxes = Math.round((subtotal - discount) * (taxPercent / 100));
+  const total = subtotal - discount + taxes;
 
-  const subtotal = pkg.price * passengers.length;
-  const taxes = Math.round(subtotal * (taxPercent / 100));
-  const total = subtotal + taxes;
+  // --- Reserve seats (only for slot-based bookings) -------------------------
+  if (slotId) {
+    slotDoc = await reserveSeats(slotId, pkg._id, seats);
+    if (!slotDoc) {
+      throw ApiError.conflict(
+        "Sorry — that departure just sold out or doesn't have enough seats left."
+      );
+    }
+  }
 
-  const booking = await Booking.create({
-    user: req.user._id,
-    package: pkg._id,
-    travelDate,
-    passengers,
-    contact,
-    notes,
-    priceSnapshot: {
-      pricePerPerson: pkg.price,
-      passengers: passengers.length,
-      subtotal,
-      taxes,
-      total,
-      currency: pkg.currency || "INR",
-    },
-  });
-
-  const order = await createOrder({
-    amountInPaise: total * 100,
-    currency: booking.priceSnapshot.currency,
-    receipt: booking.reference,
-    notes: {
-      bookingId: booking._id.toString(),
-      packageSlug: pkg.slug,
-    },
-  });
-
-  booking.payment.orderId = order.id;
-  await booking.save();
-
-  res.status(201).json(
-    ok({
-      booking,
-      razorpay: {
-        keyId: publicKey(),
-        orderId: order.id,
-        amount: order.amount,
-        currency: order.currency,
+  // From here on, any failure must release the seats we just reserved.
+  try {
+    const booking = await Booking.create({
+      user: req.user._id,
+      package: pkg._id,
+      slot: slotId || null,
+      seats,
+      seatsReserved: Boolean(slotId),
+      travelDate: effectiveDate,
+      passengers,
+      pickupPoint: pickupPoint?._id || null,
+      roomPreference: roomPreference || "",
+      mealPreference: mealPreference || "",
+      contact,
+      emergencyContact: emergencyContact || {},
+      coupon: couponSnapshot,
+      notes,
+      priceSnapshot: {
+        pricePerPerson,
+        passengers: seats,
+        subtotal,
+        discount,
+        taxes,
+        total,
+        currency: pkg.currency || "INR",
       },
-    }, "Booking initiated")
-  );
+    });
+
+    const order = await createOrder({
+      amountInPaise: total * 100,
+      currency: booking.priceSnapshot.currency,
+      receipt: booking.reference,
+      notes: { bookingId: booking._id.toString(), packageSlug: pkg.slug },
+    });
+
+    booking.payment.orderId = order.id;
+    await booking.save();
+
+    res.status(201).json(
+      ok(
+        {
+          booking,
+          razorpay: {
+            keyId: publicKey(),
+            orderId: order.id,
+            amount: order.amount,
+            currency: order.currency,
+          },
+        },
+        "Booking initiated"
+      )
+    );
+  } catch (err) {
+    // Roll the seats back so a payment-gateway hiccup doesn't strand capacity.
+    if (slotDoc) {
+      await Slot.updateOne({ _id: slotId }, { $inc: { seatsBooked: -seats } });
+    }
+    throw err;
+  }
 });
 
 /**
@@ -107,6 +238,11 @@ export const verifyPayment = asyncHandler(async (req, res) => {
   if (booking.payment.orderId !== orderId) {
     throw ApiError.badRequest("Order does not match this booking");
   }
+  // Idempotency: a duplicate verify (double-click, retry) must not re-run
+  // side effects like coupon redemption or booking-count increments.
+  if (booking.status === "confirmed" && booking.payment.status === "paid") {
+    return res.json(ok(booking, "Payment already verified"));
+  }
 
   const authentic = verifySignature({ orderId, paymentId, signature });
   if (!authentic) throw ApiError.badRequest("Invalid payment signature");
@@ -119,6 +255,22 @@ export const verifyPayment = asyncHandler(async (req, res) => {
   await booking.save();
 
   await Package.updateOne({ _id: booking.package }, { $inc: { bookingCount: 1 } });
+
+  // Redeem the coupon now that money has actually changed hands.
+  if (booking.coupon?.couponId) {
+    await Coupon.updateOne({ _id: booking.coupon.couponId }, { $inc: { usedCount: 1 } });
+  }
+
+  await AuditLog.record({
+    action: "payment.verified",
+    actor: req.user._id,
+    actorRole: req.user.role,
+    booking: booking._id,
+    amount: booking.priceSnapshot?.total ?? 0,
+    message: `Payment ${paymentId} verified for ${booking.reference}`,
+    meta: { orderId, paymentId },
+    ip: req.ip,
+  });
 
   res.json(ok(booking, "Payment verified — booking confirmed"));
 });
@@ -152,6 +304,7 @@ export const listMyBookings = asyncHandler(async (req, res) => {
   const items = await Booking.find({ user: req.user._id })
     .populate("package", "slug title heroImageUrl duration")
     .populate("guide", "name phone")
+    .populate("pickupPoint", "name city reportingTime")
     .sort({ createdAt: -1 })
     .lean();
   res.json(ok(items.map(shapeForCustomer)));
@@ -161,21 +314,145 @@ export const getMyBooking = asyncHandler(async (req, res) => {
   const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id })
     .populate("package")
     .populate("guide", "name phone")
+    .populate("pickupPoint", "name city address reportingTime mapUrl")
     .lean();
   if (!booking) throw ApiError.notFound();
   res.json(ok(shapeForCustomer(booking)));
 });
 
-export const cancelMyBooking = asyncHandler(async (req, res) => {
-  const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id });
+/**
+ * Printable travel voucher (with QR) for a confirmed booking. Only the owner
+ * can fetch it, and only once payment has been confirmed.
+ */
+export const getMyVoucher = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id })
+    .populate("package", "title slug duration")
+    .populate("pickupPoint", "name city address reportingTime mapUrl");
   if (!booking) throw ApiError.notFound();
-  if (["cancelled", "completed"].includes(booking.status)) {
+  if (!["confirmed", "completed"].includes(booking.status)) {
+    throw ApiError.badRequest("Your voucher will be available once payment is confirmed.");
+  }
+  const voucher = await buildVoucher(booking);
+  res.json(ok(voucher));
+});
+
+/**
+ * Preview what cancelling would refund, WITHOUT cancelling. Lets the customer
+ * see the deduction before committing — same engine the real cancel uses.
+ */
+export const getCancellationQuote = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id }).populate(
+    "package",
+    "cancellationRules cancellationPolicy title"
+  );
+  if (!booking) throw ApiError.notFound();
+  if (["cancelled", "refunded", "completed"].includes(booking.status)) {
+    throw ApiError.badRequest(`This booking is already ${booking.status}.`);
+  }
+
+  const paid = booking.payment?.status === "paid";
+  const quote = await quoteRefund(booking, booking.package);
+
+  res.json(
+    ok({
+      ...quote,
+      // An unpaid booking has nothing to refund — say so plainly.
+      refundable: paid,
+      ...(paid ? {} : { amountRefundable: 0, deduction: 0, amountPaid: 0 }),
+      policyText: booking.package?.cancellationPolicy || "",
+    })
+  );
+});
+
+/**
+ * Cancel a booking. Seats are released immediately; if the booking was paid, a
+ * Refund is created from the cancellation policy and — when auto-approve is on
+ * — sent to Razorpay right away.
+ */
+export const cancelMyBooking = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id }).populate(
+    "package",
+    "cancellationRules"
+  );
+  if (!booking) throw ApiError.notFound();
+  if (["cancelled", "refunded", "completed"].includes(booking.status)) {
     throw ApiError.badRequest(`Booking is already ${booking.status}`);
   }
+
+  const wasPaid = booking.payment?.status === "paid";
+  const quote = wasPaid ? await quoteRefund(booking, booking.package) : null;
+
   booking.status = "cancelled";
+  await releaseSeats(booking); // free the seat(s) back to the departure
   await booking.save();
-  // Refund flow left to admin (Razorpay refunds API) — out of scope here.
-  res.json(ok(booking, "Booking cancelled"));
+
+  await AuditLog.record({
+    action: "booking.cancelled",
+    actor: req.user._id,
+    actorRole: req.user.role,
+    booking: booking._id,
+    amount: booking.priceSnapshot?.total ?? 0,
+    message: req.body?.reason || "Cancelled by customer",
+    ip: req.ip,
+  });
+
+  // Unpaid booking (abandoned checkout): nothing to refund.
+  if (!wasPaid) {
+    return res.json(ok({ booking, refund: null }, "Booking cancelled"));
+  }
+
+  // One refund per booking — a retry returns the existing one rather than
+  // creating a second payout.
+  let refund = await Refund.findOne({ booking: booking._id });
+  if (!refund) {
+    refund = await Refund.create({
+      booking: booking._id,
+      user: booking.user,
+      amountPaid: quote.amountPaid,
+      deduction: quote.deduction,
+      amountRefundable: quote.amountRefundable,
+      currency: quote.currency,
+      policyLabel: quote.policyLabel,
+      daysBeforeDeparture: quote.daysBeforeDeparture,
+      reason: req.body?.reason || "",
+      paymentId: booking.payment?.paymentId || "",
+    });
+
+    await AuditLog.record({
+      action: "refund.created",
+      actor: req.user._id,
+      actorRole: req.user.role,
+      booking: booking._id,
+      refund: refund._id,
+      amount: refund.amountRefundable,
+      message: quote.policyLabel,
+      ip: req.ip,
+    });
+  }
+
+  // Auto-approve path: pay out immediately. A Razorpay failure must NOT undo
+  // the cancellation — the refund is left `failed` for an admin to retry.
+  const site = await SiteContent.getSingleton();
+  if (site.booking?.autoApproveRefunds !== false) {
+    try {
+      refund = await processRefund(refund._id, { _id: req.user._id, role: "system" });
+    } catch {
+      refund = await Refund.findById(refund._id);
+    }
+  }
+
+  // processRefund may have moved the booking on to `refunded` — re-read so the
+  // client isn't handed the stale `cancelled` snapshot from above.
+  const fresh = await Booking.findById(booking._id).lean();
+
+  res.json(
+    ok(
+      { booking: fresh, refund },
+      refund.amountRefundable > 0
+        ? "Booking cancelled — your refund is on its way."
+        : "Booking cancelled."
+    )
+  );
 });
 
 // --- Admin ---
@@ -186,6 +463,7 @@ export const listAll = asyncHandler(async (req, res) => {
     .populate("user", "name email phone")
     .populate("package", "slug title")
     .populate("guide", "name email phone")
+    .populate("pickupPoint", "name city")
     .sort({ createdAt: -1 })
     .limit(300)
     .lean();
@@ -195,7 +473,8 @@ export const listAll = asyncHandler(async (req, res) => {
 /**
  * Admin: change a booking's status. This is how a booking reaches
  * `completed` (which unlocks the customer's ability to review) or
- * `refunded` after an out-of-band Razorpay refund.
+ * `refunded` after an out-of-band Razorpay refund. Cancelling / refunding
+ * releases the held seats back to the departure.
  */
 export const updateBookingStatus = asyncHandler(async (req, res) => {
   const { status } = req.body;
@@ -207,6 +486,7 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
 
   booking.status = status;
   if (status === "refunded") booking.payment.status = "refunded";
+  if (["cancelled", "refunded"].includes(status)) await releaseSeats(booking);
   await booking.save();
 
   res.json(ok(booking, `Booking marked ${status}`));

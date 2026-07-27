@@ -50,6 +50,7 @@ export const list = asyncHandler(async (req, res) => {
 export const getBySlug = asyncHandler(async (req, res) => {
   const doc = await Package.findOne({ slug: req.params.slug, isActive: true })
     .populate("destinations", "slug name state heroImageUrl")
+    .populate("pickupPoints", "name city address reportingTime mapUrl")
     .lean();
   if (!doc) throw ApiError.notFound("Package not found");
   res.json(ok(doc));

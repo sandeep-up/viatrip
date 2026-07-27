@@ -21,6 +21,10 @@ function Dashboard() {
   const { user, signOut } = useAuth();
   const [bookings, setBookings] = useState(null);
   const [error, setError] = useState("");
+  // The booking the user is currently cancelling (drives the modal).
+  const [cancelling, setCancelling] = useState(null);
+
+  const loadBookings = () => bookingsApi.mine().then((data) => setBookings(data || []));
 
   useEffect(() => {
     let cancelled = false;
@@ -146,7 +150,7 @@ function Dashboard() {
                           )}
                         </div>
 
-                        <div className="mt-4 flex items-end justify-between border-t border-cream-200 pt-4">
+                        <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-cream-200 pt-4">
                           <div>
                             <p className="text-[10px] font-semibold uppercase tracking-widest text-ink-500">
                               Total paid
@@ -155,12 +159,31 @@ function Dashboard() {
                               {formatINR(b.priceSnapshot.total)}
                             </p>
                           </div>
-                          <Link
-                            to={`/packages/${b.package?.slug}`}
-                            className="text-sm font-semibold text-saffron-600 hover:text-saffron-700"
-                          >
-                            View package →
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-4">
+                            {["confirmed", "completed"].includes(b.status) && (
+                              <Link
+                                to={`/booking/${b._id}/voucher`}
+                                className="text-sm font-semibold text-saffron-600 hover:text-saffron-700"
+                              >
+                                Voucher
+                              </Link>
+                            )}
+                            {["pending_payment", "confirmed"].includes(b.status) && (
+                              <button
+                                type="button"
+                                onClick={() => setCancelling(b)}
+                                className="text-sm font-semibold text-rose-600 hover:text-rose-700"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                            <Link
+                              to={`/packages/${b.package?.slug}`}
+                              className="text-sm font-semibold text-saffron-600 hover:text-saffron-700"
+                            >
+                              View package →
+                            </Link>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -171,7 +194,138 @@ function Dashboard() {
           </div>
         </div>
       </Section>
+
+      {cancelling && (
+        <CancelDialog
+          booking={cancelling}
+          onClose={() => setCancelling(null)}
+          onCancelled={async () => {
+            setCancelling(null);
+            await loadBookings();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Cancellation modal. Fetches the server's refund quote first so the traveller
+ * sees exactly what the policy returns BEFORE they commit — the same engine
+ * then runs for real on confirm, so the number can't drift.
+ */
+function CancelDialog({ booking, onClose, onCancelled }) {
+  const [quote, setQuote] = useState(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    bookingsApi
+      .cancellationQuote(booking._id)
+      .then(setQuote)
+      .catch((err) => setError(err.response?.data?.message || "Could not load refund details."));
+  }, [booking._id]);
+
+  const confirm = async () => {
+    setError(""); setSubmitting(true);
+    try {
+      await bookingsApi.cancel(booking._id, reason);
+      await onCancelled();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not cancel this booking.");
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-ink-900/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-md rounded-3xl border border-cream-200 bg-white p-6 shadow-2xl sm:p-8">
+        <h2 className="font-heading text-xl font-bold text-ink-900">Cancel this booking?</h2>
+        <p className="mt-1 text-sm text-ink-500">
+          {booking.package?.title} · {booking.reference}
+        </p>
+
+        {error && <p className="mt-4 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-700">{error}</p>}
+
+        {!quote && !error && <p className="mt-6 text-sm text-ink-500">Calculating your refund…</p>}
+
+        {quote && (
+          <>
+            <div className="mt-5 rounded-2xl border border-cream-200 bg-cream-50 p-4 text-sm">
+              {quote.refundable ? (
+                <>
+                  <Row label="Amount paid" value={formatINR(quote.amountPaid)} />
+                  <Row label="Policy deduction" value={`− ${formatINR(quote.deduction)}`} negative />
+                  <div className="mt-2 border-t border-cream-200 pt-2">
+                    <Row label="You get back" value={formatINR(quote.amountRefundable)} bold />
+                  </div>
+                </>
+              ) : (
+                <p className="text-ink-500">
+                  This booking hasn't been paid, so there's nothing to refund.
+                </p>
+              )}
+              {quote.policyLabel && (
+                <p className="mt-3 text-xs text-ink-500">{quote.policyLabel}</p>
+              )}
+            </div>
+
+            <label className="mt-4 block">
+              <span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-widest text-ink-500">
+                Reason (optional)
+              </span>
+              <textarea
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Helps us improve"
+                className="w-full resize-none rounded-xl border border-cream-200 bg-white px-4 py-3 text-sm text-ink-900 outline-none focus:border-saffron-400 focus:ring-2 focus:ring-saffron-200"
+              />
+            </label>
+          </>
+        )}
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="rounded-full px-5 py-2.5 text-sm font-semibold text-ink-500 hover:text-ink-900 disabled:opacity-50"
+          >
+            Keep booking
+          </button>
+          <button
+            type="button"
+            onClick={confirm}
+            disabled={submitting || !quote}
+            className="rounded-full bg-rose-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+          >
+            {submitting ? "Cancelling…" : "Confirm cancellation"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value, bold, negative }) {
+  return (
+    <div className="flex items-baseline justify-between">
+      <span className={bold ? "font-heading font-bold text-ink-900" : "text-ink-500"}>{label}</span>
+      <span
+        className={
+          bold
+            ? "font-heading text-lg font-bold text-emerald-700"
+            : negative
+              ? "font-semibold text-rose-600"
+              : "text-ink-900"
+        }
+      >
+        {value}
+      </span>
+    </div>
   );
 }
 

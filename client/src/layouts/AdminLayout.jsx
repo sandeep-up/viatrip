@@ -12,6 +12,10 @@ import {
   HiOutlineQuestionMarkCircle,
   HiOutlineAdjustments,
   HiOutlineIdentification,
+  HiOutlineCalendar,
+  HiOutlineMap,
+  HiOutlineTag,
+  HiOutlineReceiptRefund,
   HiOutlineLogout,
   HiMenu,
   HiX,
@@ -37,6 +41,9 @@ const nav = [
   // --- Website Manager (content) ---
   { to: "/admin/packages",     label: "Packages",     icon: HiOutlineCollection,          roles: ["manager"] },
   { to: "/admin/destinations", label: "Destinations", icon: HiOutlineLocationMarker,      roles: ["manager"] },
+  { to: "/admin/departures",   label: "Departures",   icon: HiOutlineCalendar,            roles: ["manager"] },
+  { to: "/admin/pickup-points",label: "Pickup Points",icon: HiOutlineMap,                 roles: ["manager"] },
+  { to: "/admin/coupons",      label: "Coupons",      icon: HiOutlineTag,                 roles: ["manager"] },
   { to: "/admin/gallery",      label: "Gallery",      icon: HiOutlinePhotograph,          roles: ["manager"] },
   { to: "/admin/faqs",         label: "FAQs",         icon: HiOutlineQuestionMarkCircle,  roles: ["manager"] },
   { to: "/admin/reviews",      label: "Reviews",      icon: HiOutlineStar,                roles: ["manager"] },
@@ -44,6 +51,7 @@ const nav = [
 
   // --- Admin (business) ---
   { to: "/admin/bookings",     label: "Bookings",     icon: HiOutlineTicket,          roles: ["admin"] },
+  { to: "/admin/refunds",      label: "Refunds",      icon: HiOutlineReceiptRefund,   roles: ["admin"] },
   { to: "/admin/guides",       label: "Guides",       icon: HiOutlineIdentification,  roles: ["admin"] },
   { to: "/admin/users",        label: "Users",        icon: HiOutlineUsers,           roles: ["admin"] },
   { to: "/admin/inbox",        label: "Complaints",   icon: HiOutlineMail,            roles: ["admin"] },

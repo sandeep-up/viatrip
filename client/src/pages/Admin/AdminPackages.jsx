@@ -29,12 +29,18 @@ const emptyDraft = {
   hotels: [],
   meals: "",
   transportation: "",
+  pickupPoints: [],
+  roomOptions: ["Standard", "Deluxe"],
+  mealOptions: ["Sattvic (Pure Veg)", "Regular Veg"],
+  cancellationPolicy: "",
+  cancellationRules: [],
   isFeatured: false,
 };
 
 function AdminPackages() {
   const [rows, setRows] = useState(null);
   const [dests, setDests] = useState([]);
+  const [pickups, setPickups] = useState([]);
   const [editing, setEditing] = useState(null); // null | 'new' | pkg
   const [error, setError] = useState("");
 
@@ -44,6 +50,10 @@ function AdminPackages() {
   useEffect(() => {
     load().catch((err) => setError(err.response?.data?.message || "Load failed"));
     destinationsApi.list().then(setDests).catch(() => setDests([]));
+    adminApi
+      .listPickupPoints()
+      .then((pts) => setPickups((pts || []).filter((p) => p.isActive)))
+      .catch(() => setPickups([]));
   }, []);
 
   const startNew = () => setEditing({ mode: "new", draft: { ...emptyDraft } });
@@ -53,8 +63,15 @@ function AdminPackages() {
   const startEdit = async (p) => {
     try {
       const full = await packagesApi.bySlug(p.slug);
-      const destIds = (full.destinations || []).map((d) => (typeof d === "object" ? d._id : d));
-      setEditing({ mode: "edit", draft: { ...full, destinations: destIds } });
+      const toIds = (arr) => (arr || []).map((x) => (typeof x === "object" ? x._id : x));
+      setEditing({
+        mode: "edit",
+        draft: {
+          ...full,
+          destinations: toIds(full.destinations),
+          pickupPoints: toIds(full.pickupPoints),
+        },
+      });
     } catch (err) {
       setError(err.response?.data?.message || "Could not load package for editing");
     }
@@ -75,6 +92,7 @@ function AdminPackages() {
       <PackageForm
         editing={editing}
         destinations={dests}
+        pickups={pickups}
         onCancel={() => setEditing(null)}
         onSaved={async () => {
           setEditing(null);
@@ -166,7 +184,7 @@ function AdminPackages() {
   );
 }
 
-function PackageForm({ editing, destinations, onCancel, onSaved }) {
+function PackageForm({ editing, destinations, pickups = [], onCancel, onSaved }) {
   const [draft, setDraft] = useState(editing.draft);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -177,6 +195,12 @@ function PackageForm({ editing, destinations, onCancel, onSaved }) {
     const set = new Set(draft.destinations || []);
     set.has(id) ? set.delete(id) : set.add(id);
     patch("destinations", [...set]);
+  };
+
+  const togglePickup = (id) => {
+    const set = new Set(draft.pickupPoints || []);
+    set.has(id) ? set.delete(id) : set.add(id);
+    patch("pickupPoints", [...set]);
   };
 
   const submit = async (e) => {
@@ -285,6 +309,54 @@ function PackageForm({ editing, destinations, onCancel, onSaved }) {
           <JsonField label="Exclusions (string[])"        value={draft.exclusions}  onChange={(v) => patch("exclusions", v || [])} />
           <JsonField label="Itinerary ({day,title,body}[])" rows={10} value={draft.itinerary} onChange={(v) => patch("itinerary", v || [])} />
           <JsonField label="Hotels ({name,stars,city}[])"  rows={6}  value={draft.hotels}    onChange={(v) => patch("hotels", v || [])} />
+
+          <JsonField label="Room options (string[])" rows={3} value={draft.roomOptions} onChange={(v) => patch("roomOptions", v || [])} />
+          <JsonField label="Meal options (string[])" rows={3} value={draft.mealOptions} onChange={(v) => patch("mealOptions", v || [])} />
+
+          <TextareaField
+            label="Cancellation policy (shown on the package page)"
+            rows={4}
+            value={draft.cancellationPolicy}
+            onChange={(v) => patch("cancellationPolicy", v)}
+          />
+
+          <JsonField
+            label="Refund slabs ({daysBefore,deductionType,deductionValue,label}[]) — empty uses the site default"
+            rows={8}
+            value={draft.cancellationRules}
+            onChange={(v) => patch("cancellationRules", v || [])}
+          />
+
+          <div>
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-ink-500">
+              Pickup points offered
+            </p>
+            {pickups.length === 0 ? (
+              <p className="text-xs text-ink-500">
+                No pickup points yet — add them under Admin → Pickup Points.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {pickups.map((p) => {
+                  const active = draft.pickupPoints?.includes(p._id);
+                  return (
+                    <button
+                      key={p._id}
+                      type="button"
+                      onClick={() => togglePickup(p._id)}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-saffron-500 bg-saffron-500 text-white"
+                          : "border-ink-900/10 bg-white text-ink-900 hover:border-saffron-300"
+                      }`}
+                    >
+                      {p.name} · {p.city}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="lg:col-span-2 flex justify-end gap-3 border-t border-ink-900/10 pt-6">

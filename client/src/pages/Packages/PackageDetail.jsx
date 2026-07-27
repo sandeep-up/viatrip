@@ -16,11 +16,14 @@ import Seo from "../../components/common/Seo";
 import { formatINR } from "../../utils/format";
 
 import useFetch from "../../hooks/useFetch";
-import { packagesApi } from "../../services/resourceService";
+import { packagesApi, slotsApi } from "../../services/resourceService";
 
 function PackageDetail() {
   const { slug } = useParams();
   const { data: pkg, loading, error } = useFetch(() => packagesApi.bySlug(slug), [slug]);
+  // Departures load independently — a package with none still renders fine.
+  const { data: slots } = useFetch(() => slotsApi.forPackage(slug), [slug]);
+  const departures = slots || [];
 
   if (loading) {
     return (
@@ -127,6 +130,78 @@ function PackageDetail() {
               <QuickInfo icon={<HiOutlineCake className="h-6 w-6" />} title="Meals" body={pkg.meals} />
               <QuickInfo icon={<HiOutlineTruck className="h-6 w-6" />} title="Transport" body={pkg.transportation} />
             </div>
+
+            {/* Upcoming departures with live seat availability */}
+            {departures.length > 0 && (
+              <div>
+                <SectionTitle>Upcoming departures</SectionTitle>
+                <ul className="mt-6 space-y-3">
+                  {departures.map((s) => (
+                    <li
+                      key={s._id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cream-200 bg-white p-4 sm:p-5"
+                    >
+                      <div>
+                        <p className="font-heading text-sm font-bold text-ink-900">
+                          {new Date(s.date).toLocaleDateString("en-IN", {
+                            weekday: "long", day: "numeric", month: "long", year: "numeric",
+                          })}
+                        </p>
+                        <p className={`mt-0.5 text-xs font-semibold ${s.seatsAvailable <= 5 ? "text-rose-600" : "text-emerald-600"}`}>
+                          {s.seatsAvailable <= 5
+                            ? `Only ${s.seatsAvailable} seat${s.seatsAvailable === 1 ? "" : "s"} left`
+                            : `${s.seatsAvailable} seats available`}
+                        </p>
+                      </div>
+                      <Link
+                        to={`/book/${pkg.slug}`}
+                        className="rounded-full bg-saffron-500 px-5 py-2 text-xs font-semibold text-white hover:bg-saffron-600"
+                      >
+                        Book this date
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Pickup / boarding points */}
+            {pkg.pickupPoints?.length > 0 && (
+              <div>
+                <SectionTitle>Pickup points</SectionTitle>
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {pkg.pickupPoints.map((p) => (
+                    <div key={p._id} className="rounded-2xl border border-cream-200 bg-white p-4">
+                      <p className="text-sm font-semibold text-ink-900">{p.name}</p>
+                      <p className="mt-0.5 text-xs text-ink-500">
+                        {p.address || p.city}
+                        {p.reportingTime ? ` · Report by ${p.reportingTime}` : ""}
+                      </p>
+                      {p.mapUrl && (
+                        <a
+                          href={p.mapUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="mt-1 inline-block text-xs font-semibold text-saffron-600 hover:underline"
+                        >
+                          View on map ↗
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Cancellation policy */}
+            {pkg.cancellationPolicy && (
+              <div>
+                <SectionTitle>Cancellation policy</SectionTitle>
+                <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-ink-500">
+                  {pkg.cancellationPolicy}
+                </p>
+              </div>
+            )}
 
             {/* Related destinations */}
             {relatedDests.length > 0 && (

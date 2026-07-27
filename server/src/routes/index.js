@@ -13,6 +13,10 @@ import galleryRoutes from "./galleryRoutes.js";
 import faqRoutes from "./faqRoutes.js";
 import reviewRoutes from "./reviewRoutes.js";
 import guideRoutes from "./guideRoutes.js";
+import pickupPointRoutes from "./pickupPointRoutes.js";
+import slotRoutes from "./slotRoutes.js";
+import couponRoutes from "./couponRoutes.js";
+import refundRoutes from "./refundRoutes.js";
 
 const router = Router();
 
@@ -25,6 +29,10 @@ router.use("/users",        userRoutes);
 router.use("/destinations", destinationRoutes);
 router.use("/packages",     packageRoutes);
 router.use("/bookings",     bookingRoutes);
+router.use("/pickup-points", pickupPointRoutes);
+router.use("/slots",        slotRoutes);
+router.use("/coupons",      couponRoutes);
+router.use("/refunds",      refundRoutes);
 router.use("/reviews",      reviewRoutes);
 router.use("/gallery",      galleryRoutes);
 router.use("/faqs",         faqRoutes);

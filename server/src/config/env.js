@@ -64,6 +64,9 @@ const env = {
   razorpay: {
     keyId: process.env.RAZORPAY_KEY_ID,
     keySecret: process.env.RAZORPAY_KEY_SECRET,
+    // Set this to the secret configured on the Razorpay webhook endpoint.
+    // Without it the webhook route rejects every delivery (fail closed).
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET,
   },
 
   google: {
