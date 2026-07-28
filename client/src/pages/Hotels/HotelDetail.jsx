@@ -6,10 +6,11 @@ import {
 
 import Section from "../../components/ui/Section";
 import Seo from "../../components/common/Seo";
+import ReviewList from "../../components/reviews/ReviewList";
 
 import useFetch from "../../hooks/useFetch";
 import { useAuth } from "../../context/AuthContext";
-import { hotelsApi, bookingsApi } from "../../services/resourceService";
+import { hotelsApi, bookingsApi, reviewsApi } from "../../services/resourceService";
 import { loadRazorpay, openCheckout } from "../../utils/razorpay";
 import { formatINR } from "../../utils/format";
 
@@ -43,6 +44,10 @@ function HotelDetail() {
   const [submitting, setSubmitting] = useState(false);
 
   const { data: hotel, loading } = useFetch(() => hotelsApi.bySlug(slug), [slug]);
+  const { data: hotelReviews, loading: reviewsLoading } = useFetch(
+    () => reviewsApi.forHotel(slug),
+    [slug]
+  );
 
   const {
     data: avail,
@@ -263,6 +268,8 @@ function HotelDetail() {
                 </div>
               )}
             </Block>
+
+            <ReviewList reviews={hotelReviews} loading={reviewsLoading} title="Guest reviews" />
 
             <Block title="Policies">
               <div className="grid gap-3 sm:grid-cols-2">

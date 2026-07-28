@@ -8,6 +8,7 @@ import Refund from "../models/Refund.js";
 import Booking from "../models/Booking.js";
 import AuditLog from "../models/AuditLog.js";
 import { createRefund } from "./razorpayService.js";
+import { notifyRefundProcessed } from "./notificationService.js";
 
 /**
  * Send an approved refund to Razorpay and record the outcome.
@@ -17,9 +18,14 @@ import { createRefund } from "./razorpayService.js";
  *
  * @param {string} refundId
  * @param {Object} actor — { _id, role } of the staff member, or null for system
+ * @param {Object} opts
+ * @param {boolean} opts.notify — email the customer that the refund was sent.
+ *   The customer cancellation flow passes `false`, because it already sends one
+ *   combined "cancelled + refund" email; without this the traveller would get
+ *   two emails about the same event.
  * @returns {Promise<Refund>} the updated refund
  */
-export async function processRefund(refundId, actor = null) {
+export async function processRefund(refundId, actor = null, { notify = true } = {}) {
   // Claim it: only a pending/approved refund can move to processing.
   const claimed = await Refund.findOneAndUpdate(
     { _id: refundId, status: { $in: ["pending", "approved"] } },
@@ -76,6 +82,13 @@ export async function processRefund(refundId, actor = null) {
       message: `Refund sent to Razorpay (${rzpRefund?.id || "no id"})`,
       meta: { providerRefundId: rzpRefund?.id, speed: rzpRefund?.speed_processed },
     });
+
+    if (notify) {
+      const booking = await Booking.findById(claimed.booking)
+        .populate("package", "title slug")
+        .populate("hotel", "name slug");
+      if (booking) await notifyRefundProcessed(booking, claimed);
+    }
 
     return claimed;
   } catch (err) {

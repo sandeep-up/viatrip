@@ -123,7 +123,17 @@ export const faqApi = {
 export const reviewsApi = {
   featured:      ()     => api.get("/reviews/featured").then(unwrap),
   forPackage:    (slug) => api.get(`/reviews/package/${slug}`).then(unwrap),
+  forHotel:      (slug) => api.get(`/reviews/hotel/${slug}`).then(unwrap),
   submit:        (payload) => api.post("/reviews", payload).then(unwrap),
   mine:          ()     => api.get("/reviews/mine").then(unwrap),
+  // Completed bookings (tours and stays) this user hasn't reviewed yet.
   reviewable:    ()     => api.get("/reviews/reviewable").then(unwrap),
+};
+
+/** In-app notifications for the header bell. */
+export const notificationsApi = {
+  list:        ()   => api.get("/notifications").then(unwrap),
+  unreadCount: ()   => api.get("/notifications/unread-count").then(unwrap),
+  markRead:    (id) => api.patch(`/notifications/${id}/read`).then(unwrap),
+  markAllRead: ()   => api.post("/notifications/read-all").then(unwrap),
 };

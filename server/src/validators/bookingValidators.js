@@ -71,6 +71,19 @@ export const verifyPaymentSchema = Joi.object({
   razorpay_signature: Joi.string().required(),
 });
 
+// --- Reviews ---
+// Exactly one target: `xor` rejects both-or-neither, which the controller would
+// otherwise have to disentangle.
+export const reviewSubmitSchema = Joi.object({
+  packageId: objectId,
+  hotelId: objectId,
+  rating: Joi.number().integer().min(1).max(5).required(),
+  title: Joi.string().min(3).max(120).required(),
+  body: Joi.string().min(10).max(2000).required(),
+  city: Joi.string().max(60).allow("").optional(),
+  images: Joi.array().items(Joi.string().uri()).max(5).optional(),
+}).xor("packageId", "hotelId");
+
 // --- Pickup points ---
 export const pickupPointSchema = Joi.object({
   name: Joi.string().min(2).max(120).required(),

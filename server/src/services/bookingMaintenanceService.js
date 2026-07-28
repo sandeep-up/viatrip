@@ -1,6 +1,7 @@
 import Booking from "../models/Booking.js";
 import Slot from "../models/Slot.js";
 import { releaseBookingRooms } from "./roomAvailabilityService.js";
+import { notifyReviewRequest } from "./notificationService.js";
 
 /**
  * Capacity is reserved the moment a checkout starts, so a traveller who closes
@@ -56,4 +57,55 @@ export async function releaseAbandonedBookings(minutes = 30) {
 
   if (expired) console.log(`[capacity-sweeper] released ${expired} abandoned booking(s)`);
   return expired;
+}
+
+/**
+ * Mark confirmed bookings `completed` once the journey is over, and invite the
+ * traveller to review it.
+ *
+ * This is what makes reviews reachable at all: a review may only be written
+ * against a COMPLETED booking, and nothing else in the system ever sets that
+ * status — without this sweeper, every booking would sit at `confirmed`
+ * forever and no customer could review anything.
+ *
+ * "Over" means the travel date (or hotel check-out) is more than `graceHours`
+ * in the past. The grace period avoids congratulating someone on a trip they
+ * are still on, and absorbs timezone drift on date-only values.
+ *
+ * @param {number} graceHours — how long after the end date to wait.
+ * @returns {Promise<number>} how many bookings were completed.
+ */
+export async function completeFinishedBookings(graceHours = 12) {
+  const cutoff = new Date(Date.now() - graceHours * 3_600_000);
+
+  const finished = await Booking.find({
+    status: "confirmed",
+    "payment.status": "paid",
+    // A stay ends at check-out; a tour ends on its travel date.
+    $or: [
+      { kind: "hotel", "stay.checkOut": { $lt: cutoff } },
+      { kind: { $ne: "hotel" }, travelDate: { $lt: cutoff } },
+    ],
+  })
+    .populate("package", "title slug")
+    .populate("hotel", "name slug");
+
+  let completed = 0;
+  for (const booking of finished) {
+    // Conditional claim: only the update that actually flips `confirmed` sends
+    // the review request, so a concurrent run can't email the customer twice.
+    const claimed = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: "confirmed" },
+      { $set: { status: "completed" } }
+    );
+    if (!claimed) continue;
+
+    completed += 1;
+    // notify() swallows its own failures — a dead mailbox must not stop the
+    // rest of the batch from being marked complete.
+    await notifyReviewRequest(booking);
+  }
+
+  if (completed) console.log(`[completion-sweeper] completed ${completed} booking(s)`);
+  return completed;
 }

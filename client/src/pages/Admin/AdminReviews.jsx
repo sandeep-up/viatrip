@@ -101,7 +101,10 @@ function AdminReviews() {
                   <p className="text-xs text-ink-500">
                     {r.authorName}
                     {r.authorCity && ` · ${r.authorCity}`}
-                    {r.package?.title && ` · ${r.package.title}`}
+                    {/* One queue for both kinds — label which is which. */}
+                    {r.kind === "hotel"
+                      ? r.hotel?.name && ` · 🏨 ${r.hotel.name}`
+                      : r.package?.title && ` · ${r.package.title}`}
                   </p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest ${statusStyle[r.status]}`}>

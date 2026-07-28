@@ -26,6 +26,10 @@ import {
   releaseBookingRooms,
   nightCount,
 } from "../services/roomAvailabilityService.js";
+import {
+  notifyBookingConfirmed,
+  notifyBookingCancelled,
+} from "../services/notificationService.js";
 
 /**
  * Atomically reserve `seats` on a departure. The conditional update guarantees
@@ -445,6 +449,14 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     ip: req.ip,
   });
 
+  // Confirmation email + in-app notice. Re-read with the target populated so
+  // the template can name what was booked; notify() swallows its own failures,
+  // so a mail outage can't fail a payment that already succeeded.
+  const populated = await Booking.findById(booking._id)
+    .populate("package", "title slug")
+    .populate("hotel", "name slug");
+  await notifyBookingConfirmed(populated);
+
   res.json(ok(booking, "Payment verified — booking confirmed"));
 });
 
@@ -574,6 +586,7 @@ export const cancelMyBooking = asyncHandler(async (req, res) => {
 
   // Unpaid booking (abandoned checkout): nothing to refund.
   if (!wasPaid) {
+    await notifyBookingCancelled(booking, null);
     return res.json(ok({ booking, refund: null }, "Booking cancelled"));
   }
 
@@ -611,7 +624,8 @@ export const cancelMyBooking = asyncHandler(async (req, res) => {
   const site = await SiteContent.getSingleton();
   if (site.booking?.autoApproveRefunds !== false) {
     try {
-      refund = await processRefund(refund._id, { _id: req.user._id, role: "system" });
+      // notify:false — the cancellation email below already reports the refund.
+      refund = await processRefund(refund._id, { _id: req.user._id, role: "system" }, { notify: false });
     } catch {
       refund = await Refund.findById(refund._id);
     }
@@ -620,6 +634,14 @@ export const cancelMyBooking = asyncHandler(async (req, res) => {
   // processRefund may have moved the booking on to `refunded` — re-read so the
   // client isn't handed the stale `cancelled` snapshot from above.
   const fresh = await Booking.findById(booking._id).lean();
+
+  // One cancellation email covering the refund outcome. processRefund sends its
+  // own "refund sent" note only for the admin-approval path, so auto-approved
+  // refunds aren't announced twice.
+  await notifyBookingCancelled(
+    await Booking.findById(booking._id).populate("package", "title slug").populate("hotel", "name slug"),
+    refund
+  );
 
   res.json(
     ok(

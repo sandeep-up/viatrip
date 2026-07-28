@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { HiOutlineCalendar, HiOutlineTicket, HiOutlineUser, HiLogout } from "react-icons/hi";
 
 import PageHeader from "../../components/common/PageHeader";
+import ReviewPrompt from "../../components/reviews/ReviewPrompt";
 import Section from "../../components/ui/Section";
 import Button from "../../components/ui/Button";
 import { formatINR } from "../../utils/format";
@@ -213,6 +214,8 @@ function Dashboard() {
                 ))}
               </ul>
             )}
+
+            <ReviewPrompt />
           </div>
         </div>
       </Section>

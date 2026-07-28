@@ -13,10 +13,11 @@ import PageHeader from "../../components/common/PageHeader";
 import Section from "../../components/ui/Section";
 import Button from "../../components/ui/Button";
 import Seo from "../../components/common/Seo";
+import ReviewList from "../../components/reviews/ReviewList";
 import { formatINR } from "../../utils/format";
 
 import useFetch from "../../hooks/useFetch";
-import { packagesApi, slotsApi } from "../../services/resourceService";
+import { packagesApi, slotsApi, reviewsApi } from "../../services/resourceService";
 
 function PackageDetail() {
   const { slug } = useParams();
@@ -24,6 +25,10 @@ function PackageDetail() {
   // Departures load independently — a package with none still renders fine.
   const { data: slots } = useFetch(() => slotsApi.forPackage(slug), [slug]);
   const departures = slots || [];
+  const { data: reviews, loading: reviewsLoading } = useFetch(
+    () => reviewsApi.forPackage(slug),
+    [slug]
+  );
 
   if (loading) {
     return (
@@ -192,6 +197,8 @@ function PackageDetail() {
                 </div>
               </div>
             )}
+
+            <ReviewList reviews={reviews} loading={reviewsLoading} />
 
             {/* Cancellation policy */}
             {pkg.cancellationPolicy && (

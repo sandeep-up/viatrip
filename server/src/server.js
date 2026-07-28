@@ -3,7 +3,10 @@ import env from "./config/env.js";
 import { connectDB } from "./config/db.js";
 import { verifyEmailTransport } from "./services/emailService.js";
 import { autoAssignGuides } from "./services/guideService.js";
-import { releaseAbandonedBookings } from "./services/bookingMaintenanceService.js";
+import {
+  releaseAbandonedBookings,
+  completeFinishedBookings,
+} from "./services/bookingMaintenanceService.js";
 import app from "./app.js";
 
 /**
@@ -42,6 +45,23 @@ async function runSeatSweeper() {
   }
 }
 
+/**
+ * Close out finished journeys and invite a review. Hourly is plenty — the
+ * grace period is measured in hours, so nothing is time-critical here.
+ */
+let completionRunning = false;
+async function runCompletionSweeper() {
+  if (completionRunning) return;
+  completionRunning = true;
+  try {
+    await completeFinishedBookings(12);
+  } catch (err) {
+    console.error("[completion-sweeper] error:", err.message);
+  } finally {
+    completionRunning = false;
+  }
+}
+
 async function start() {
   await connectDB();
 
@@ -60,6 +80,10 @@ async function start() {
   // Abandoned-checkout seat reclaim.
   runSeatSweeper();
   setInterval(runSeatSweeper, 5 * 60 * 1000).unref();
+
+  // Mark finished journeys complete + request reviews.
+  runCompletionSweeper();
+  setInterval(runCompletionSweeper, 60 * 60 * 1000).unref();
 
   // Graceful shutdown
   const shutdown = (signal) => {

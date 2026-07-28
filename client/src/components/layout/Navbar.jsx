@@ -5,6 +5,7 @@ import { HiMenu, HiX } from "react-icons/hi";
 import navigation, { authAction, primaryAction } from "../../constants/navigation";
 import { useSite } from "../../context/SiteContext";
 import { useAuth } from "../../context/AuthContext";
+import NotificationBell from "./NotificationBell";
 
 function Navbar() {
   const [open, setOpen] = useState(false);
@@ -100,6 +101,7 @@ function Navbar() {
 
         {/* Desktop actions */}
         <div className="hidden items-center gap-3 lg:flex">
+          {user && <NotificationBell light={scrolled} />}
           {user ? (
             <Link
               to={dashboardPath}

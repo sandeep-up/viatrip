@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Review from "../models/Review.js";
 import Package from "../models/Package.js";
 import Destination from "../models/Destination.js";
+import Hotel from "../models/Hotel.js";
 
 /**
  * Recompute a package's average rating + review count from its APPROVED
@@ -35,6 +36,32 @@ export async function recomputePackageRating(packageId) {
   }
 
   return { rating, reviewCount };
+}
+
+/**
+ * Recompute a hotel's rating + review count from its APPROVED reviews.
+ * Same contract as recomputePackageRating: derived, never hardcoded.
+ */
+export async function recomputeHotelRating(hotelId) {
+  const id = new mongoose.Types.ObjectId(hotelId);
+
+  const [agg] = await Review.aggregate([
+    { $match: { hotel: id, status: "approved" } },
+    { $group: { _id: "$hotel", avg: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]);
+
+  const rating = agg ? Math.round(agg.avg * 10) / 10 : 0;
+  const reviewCount = agg ? agg.count : 0;
+
+  await Hotel.updateOne({ _id: id }, { rating, reviewCount });
+  return { rating, reviewCount };
+}
+
+/** Route a review to the right aggregator based on what it reviewed. */
+export async function recomputeRatingForReview(review) {
+  if (review.kind === "hotel" && review.hotel) return recomputeHotelRating(review.hotel);
+  if (review.package) return recomputePackageRating(review.package);
+  return null;
 }
 
 /**

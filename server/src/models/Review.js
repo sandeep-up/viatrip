@@ -14,7 +14,15 @@ import mongoose from "mongoose";
 const reviewSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    package: { type: mongoose.Schema.Types.ObjectId, ref: "Package", required: true, index: true },
+
+    // What is being reviewed. Mirrors Booking.kind so a stay and a tour share
+    // one moderation queue, one rating pipeline and one public feed.
+    kind: { type: String, enum: ["package", "hotel"], default: "package", required: true, index: true },
+
+    // Each is required only for its own kind — enforced in the hook below.
+    package: { type: mongoose.Schema.Types.ObjectId, ref: "Package", index: true },
+    hotel: { type: mongoose.Schema.Types.ObjectId, ref: "Hotel", index: true },
+
     destination: { type: mongoose.Schema.Types.ObjectId, ref: "Destination", index: true },
     booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking", required: true, index: true },
 
@@ -22,6 +30,8 @@ const reviewSchema = new mongoose.Schema(
     authorName: { type: String, required: true },
     authorAvatarUrl: { type: String, default: "" },
     authorCity: { type: String, default: "" },
+    // Name of whatever was reviewed (package title or hotel name), so the
+    // testimonials feed renders without a populate.
     packageTitle: { type: String, default: "" },
 
     rating: { type: Number, required: true, min: 1, max: 5 },
@@ -42,8 +52,22 @@ const reviewSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// A user can only leave one review per package.
-reviewSchema.index({ user: 1, package: 1 }, { unique: true });
+/** `package` / `hotel` are each required only for their own kind. */
+reviewSchema.pre("validate", function requireKindTarget(next) {
+  if (this.kind === "hotel" && !this.hotel) {
+    return next(new Error("A hotel review requires a hotel."));
+  }
+  if (this.kind === "package" && !this.package) {
+    return next(new Error("A package review requires a package."));
+  }
+  next();
+});
+
+// One review per user per package / per hotel. Sparse so the unused reference
+// (null for the other kind) doesn't collide across every review of that kind —
+// without `sparse`, a second hotel review would clash on package:null.
+reviewSchema.index({ user: 1, package: 1 }, { unique: true, sparse: true });
+reviewSchema.index({ user: 1, hotel: 1 }, { unique: true, sparse: true });
 
 const Review = mongoose.model("Review", reviewSchema);
 export default Review;

@@ -5,7 +5,8 @@ import { ok } from "../utils/ApiResponse.js";
 import Review from "../models/Review.js";
 import Booking from "../models/Booking.js";
 import Package from "../models/Package.js";
-import { recomputePackageRating } from "../services/ratingService.js";
+import Hotel from "../models/Hotel.js";
+import { recomputeRatingForReview } from "../services/ratingService.js";
 
 /**
  * Public: approved reviews for a package (by slug). Powers the reviews list
@@ -37,39 +38,66 @@ export const listFeaturedReviews = asyncHandler(async (_req, res) => {
   res.json(ok(items));
 });
 
+/** Public: approved reviews for a hotel (by slug). */
+export const listHotelReviews = asyncHandler(async (req, res) => {
+  const hotel = await Hotel.findOne({ slug: req.params.slug }).select("_id").lean();
+  if (!hotel) throw ApiError.notFound("Hotel not found");
+
+  const items = await Review.find({ hotel: hotel._id, status: "approved" })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+  res.json(ok(items));
+});
+
 /**
- * Customer: submit a review. Allowed ONLY if the user has a COMPLETED booking
- * for that package and hasn't already reviewed it.
+ * Customer: submit a review for a package OR a hotel.
+ *
+ * Gated on a COMPLETED booking the reviewer actually owns — that's what makes
+ * these reviews trustworthy rather than drive-by ratings. Bookings reach
+ * `completed` automatically once the journey ends (see the completion sweeper).
  */
 export const submitReview = asyncHandler(async (req, res) => {
-  const { packageId, rating, title, body, images } = req.body;
+  const { packageId, hotelId, rating, title, body, images } = req.body;
+
+  if (!packageId && !hotelId) {
+    throw ApiError.badRequest("Tell us what you're reviewing.");
+  }
+  const isHotel = Boolean(hotelId);
 
   const completed = await Booking.findOne({
     user: req.user._id,
-    package: packageId,
     status: "completed",
+    ...(isHotel ? { hotel: hotelId } : { package: packageId }),
   })
     .populate("package", "title slug destinations")
+    .populate("hotel", "name slug")
     .lean();
 
   if (!completed) {
     throw ApiError.forbidden(
-      "You can only review a package after completing a booking for it."
+      `You can only review a ${isHotel ? "hotel" : "package"} after completing a booking for it.`
     );
   }
 
-  const existing = await Review.findOne({ user: req.user._id, package: packageId });
-  if (existing) throw ApiError.conflict("You've already reviewed this package.");
+  const existing = await Review.findOne({
+    user: req.user._id,
+    ...(isHotel ? { hotel: hotelId } : { package: packageId }),
+  });
+  if (existing) {
+    throw ApiError.conflict(`You've already reviewed this ${isHotel ? "hotel" : "package"}.`);
+  }
 
   const review = await Review.create({
     user: req.user._id,
-    package: packageId,
-    destination: completed.package?.destinations?.[0],
+    kind: isHotel ? "hotel" : "package",
+    ...(isHotel ? { hotel: hotelId } : { package: packageId }),
+    destination: isHotel ? undefined : completed.package?.destinations?.[0],
     booking: completed._id,
     authorName: req.user.name,
     authorAvatarUrl: req.user.avatarUrl || "",
     authorCity: req.body.city || "",
-    packageTitle: completed.package?.title || "",
+    packageTitle: isHotel ? completed.hotel?.name || "" : completed.package?.title || "",
     rating,
     title,
     body,
@@ -87,23 +115,43 @@ export const listMyReviews = asyncHandler(async (req, res) => {
 });
 
 /**
- * Customer: packages this user can review — completed bookings whose package
+ * Customer: what this user can review — completed bookings (tours AND stays)
  * they haven't reviewed yet. Powers the "Leave a review" list in the dashboard.
  */
 export const listReviewablePackages = asyncHandler(async (req, res) => {
   const completed = await Booking.find({ user: req.user._id, status: "completed" })
     .populate("package", "title slug heroImageUrl")
+    .populate("hotel", "name slug heroImageUrl")
     .lean();
 
-  const reviewed = new Set(
-    (await Review.find({ user: req.user._id }).select("package").lean()).map((r) =>
-      r.package.toString()
-    )
-  );
+  // Two id sets, because a user may review one hotel and one package and the
+  // ids live on different fields.
+  const mine = await Review.find({ user: req.user._id }).select("package hotel").lean();
+  const reviewedPackages = new Set(mine.filter((r) => r.package).map((r) => r.package.toString()));
+  const reviewedHotels = new Set(mine.filter((r) => r.hotel).map((r) => r.hotel.toString()));
 
-  const pending = completed
-    .filter((b) => b.package && !reviewed.has(b.package._id.toString()))
-    .map((b) => ({ booking: b._id, package: b.package }));
+  const pending = [];
+  for (const b of completed) {
+    if (b.kind === "hotel") {
+      if (b.hotel && !reviewedHotels.has(b.hotel._id.toString())) {
+        pending.push({
+          booking: b._id,
+          kind: "hotel",
+          hotel: b.hotel,
+          title: b.hotel.name,
+          image: b.hotel.heroImageUrl,
+        });
+      }
+    } else if (b.package && !reviewedPackages.has(b.package._id.toString())) {
+      pending.push({
+        booking: b._id,
+        kind: "package",
+        package: b.package,
+        title: b.package.title,
+        image: b.package.heroImageUrl,
+      });
+    }
+  }
 
   res.json(ok(pending));
 });
@@ -114,6 +162,7 @@ export const listAllReviews = asyncHandler(async (req, res) => {
   if (req.query.status) filter.status = req.query.status;
   const items = await Review.find(filter)
     .populate("package", "title slug")
+    .populate("hotel", "name slug")
     .sort({ createdAt: -1 })
     .limit(300)
     .lean();
@@ -132,7 +181,7 @@ export const moderateReview = asyncHandler(async (req, res) => {
   await review.save();
 
   // Any change to approval affects the derived rating — recompute.
-  await recomputePackageRating(review.package);
+  await recomputeRatingForReview(review);
 
   res.json(ok(review, "Review updated"));
 });
@@ -140,8 +189,9 @@ export const moderateReview = asyncHandler(async (req, res) => {
 export const deleteReview = asyncHandler(async (req, res) => {
   const review = await Review.findById(req.params.id);
   if (!review) throw ApiError.notFound();
-  const pkgId = review.package;
+  // Snapshot the target before deleting — afterwards there's nothing to read.
+  const target = { kind: review.kind, package: review.package, hotel: review.hotel };
   await review.deleteOne();
-  await recomputePackageRating(pkgId);
+  await recomputeRatingForReview(target);
   res.json(ok(null, "Review deleted"));
 });
