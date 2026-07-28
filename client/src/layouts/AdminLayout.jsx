@@ -16,6 +16,7 @@ import {
   HiOutlineMap,
   HiOutlineTag,
   HiOutlineReceiptRefund,
+  HiOutlineOfficeBuilding,
   HiOutlineLogout,
   HiMenu,
   HiX,
@@ -52,6 +53,7 @@ const nav = [
   // --- Admin (business) ---
   { to: "/admin/bookings",     label: "Bookings",     icon: HiOutlineTicket,          roles: ["admin"] },
   { to: "/admin/refunds",      label: "Refunds",      icon: HiOutlineReceiptRefund,   roles: ["admin"] },
+  { to: "/admin/hotels",       label: "Hotels",       icon: HiOutlineOfficeBuilding,  roles: ["manager"] },
   { to: "/admin/guides",       label: "Guides",       icon: HiOutlineIdentification,  roles: ["admin"] },
   { to: "/admin/users",        label: "Users",        icon: HiOutlineUsers,           roles: ["admin"] },
   { to: "/admin/inbox",        label: "Complaints",   icon: HiOutlineMail,            roles: ["admin"] },

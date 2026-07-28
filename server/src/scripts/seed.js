@@ -20,6 +20,9 @@ import Faq from "../models/Faq.js";
 import PickupPoint from "../models/PickupPoint.js";
 import Slot from "../models/Slot.js";
 import Coupon from "../models/Coupon.js";
+import Hotel from "../models/Hotel.js";
+import RoomInventory from "../models/RoomInventory.js";
+import hotelsSeed from "./hotelSeed.js";
 
 const PLACEHOLDER = "https://placehold.co/1200x800/E77817/FBF6EC?text=ViaTrip";
 
@@ -343,6 +346,16 @@ export async function seedDatabase() {
     }))
   );
   await Slot.insertMany(slotDocs);
+
+  console.log("[seed] Inserting hotels…");
+  await RoomInventory.deleteMany({}); // stale availability would outlive the hotels
+  await Hotel.deleteMany({});
+  // `create` (not insertMany) so the pre-save hook computes startingPrice —
+  // without it every hotel would list as "from ₹0".
+  const hotelDocs = await Hotel.create(
+    hotelsSeed.map((h) => ({ ...h, destination: destMap[h.city.toLowerCase()] || null }))
+  );
+  console.log(`[seed] ${hotelDocs.length} hotels inserted`);
 
   console.log("[seed] Seeding sample coupon…");
   await Coupon.deleteMany({});

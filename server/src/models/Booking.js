@@ -25,7 +25,36 @@ const bookingSchema = new mongoose.Schema(
     reference: { type: String, unique: true, index: true },
 
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    package: { type: mongoose.Schema.Types.ObjectId, ref: "Package", required: true, index: true },
+
+    /**
+     * What was booked. Both kinds share this collection deliberately: payment,
+     * cancellation, the refund engine and the audit trail then work identically
+     * for tours and stays, with no duplicated money logic.
+     */
+    kind: {
+      type: String,
+      enum: ["package", "hotel"],
+      default: "package",
+      required: true,
+      index: true,
+    },
+
+    // Required only for tour bookings — see the validator below.
+    package: { type: mongoose.Schema.Types.ObjectId, ref: "Package", index: true },
+
+    // --- Hotel stay (kind === "hotel") ---
+    hotel: { type: mongoose.Schema.Types.ObjectId, ref: "Hotel", index: true, default: null },
+    stay: {
+      roomCode: { type: String, default: "" },
+      roomName: { type: String, default: "" },
+      checkIn: { type: Date, default: null },
+      checkOut: { type: Date, default: null },
+      nights: { type: Number, default: 0, min: 0 },
+      rooms: { type: Number, default: 0, min: 0 },
+      guests: { type: Number, default: 0, min: 0 },
+      // Mirrors `seatsReserved`: guards against double-releasing room inventory.
+      roomsReserved: { type: Boolean, default: false },
+    },
 
     // Tour guide assigned to attend this booking (admin/manager assigns).
     guide: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true, default: null },
@@ -44,8 +73,23 @@ const bookingSchema = new mongoose.Schema(
     // double-release can never double-decrement.
     seatsReserved: { type: Boolean, default: false },
 
+    /**
+     * For a tour this is the departure date; for a stay it mirrors
+     * `stay.checkIn`. Keeping one canonical date means the refund engine (which
+     * measures days-to-departure) needs no special-casing per kind.
+     */
     travelDate: { type: Date, required: true },
-    passengers: { type: [passengerSchema], validate: (v) => v.length >= 1 },
+
+    // Per-traveller details are collected for tours; stays capture a guest count.
+    passengers: {
+      type: [passengerSchema],
+      validate: {
+        validator(v) {
+          return this.kind === "hotel" || (v && v.length >= 1);
+        },
+        message: "At least one passenger is required.",
+      },
+    },
 
     // Boarding point + trip preferences.
     pickupPoint: { type: mongoose.Schema.Types.ObjectId, ref: "PickupPoint", default: null },
@@ -69,7 +113,10 @@ const bookingSchema = new mongoose.Schema(
     // Snapshotted at booking time so past invoices stay stable when the
     // package price changes later.
     priceSnapshot: {
+      // Tour: price per traveller. Stay: nightly room rate. Both are "the unit
+      // rate that was multiplied up", so the invoice renders from one field.
       pricePerPerson: { type: Number, required: true, min: 0 },
+      // Tour: traveller count. Stay: room-nights (rooms × nights).
       passengers: { type: Number, required: true, min: 1 },
       subtotal: { type: Number, required: true, min: 0 },
       discount: { type: Number, default: 0, min: 0 },
@@ -107,6 +154,28 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.pre("save", function assignReference(next) {
   if (!this.reference) {
     this.reference = "VT-" + crypto.randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
+  }
+  next();
+});
+
+/**
+ * `package` and `hotel` are each required only for their own kind, which a
+ * plain `required: true` can't express. Enforced here so a malformed booking
+ * can never reach the database from any code path.
+ */
+bookingSchema.pre("validate", function requireKindTarget(next) {
+  if (this.kind === "hotel") {
+    if (!this.hotel) return next(new Error("A hotel booking requires a hotel."));
+    if (!this.stay?.checkIn || !this.stay?.checkOut) {
+      return next(new Error("A hotel booking requires check-in and check-out dates."));
+    }
+    if (this.stay.checkOut <= this.stay.checkIn) {
+      return next(new Error("Check-out must be after check-in."));
+    }
+    // Keep the canonical date aligned with the stay.
+    this.travelDate = this.stay.checkIn;
+  } else if (!this.package) {
+    return next(new Error("A package booking requires a package."));
   }
   next();
 });

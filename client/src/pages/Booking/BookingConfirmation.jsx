@@ -41,6 +41,14 @@ function BookingConfirmation() {
   }
 
   const pkg = booking.package || state?.pkg || {};
+  const isStay = booking.kind === "hotel";
+
+  const fmtDate = (d) =>
+    d
+      ? new Date(d).toLocaleDateString("en-IN", {
+          weekday: "short", day: "numeric", month: "short", year: "numeric",
+        })
+      : "—";
 
   return (
     <>
@@ -66,18 +74,28 @@ function BookingConfirmation() {
             </div>
 
             <div className="grid gap-5 p-6 sm:grid-cols-2 sm:p-8">
-              <Fact icon={<HiOutlineTicket />} label="Package" value={pkg.title || "—"} />
+              <Fact
+                icon={<HiOutlineTicket />}
+                label={isStay ? "Hotel" : "Package"}
+                value={(isStay ? booking.hotel?.name : pkg.title) || "—"}
+              />
               <Fact
                 icon={<HiOutlineCalendar />}
-                label="Travel date"
-                value={new Date(booking.travelDate).toLocaleDateString("en-IN", {
-                  weekday: "short", day: "numeric", month: "short", year: "numeric",
-                })}
+                label={isStay ? "Stay" : "Travel date"}
+                value={
+                  isStay
+                    ? `${fmtDate(booking.stay?.checkIn)} → ${fmtDate(booking.stay?.checkOut)}`
+                    : fmtDate(booking.travelDate)
+                }
               />
               <Fact
                 icon={<HiOutlineUserGroup />}
-                label="Passengers"
-                value={`${booking.priceSnapshot.passengers}`}
+                label={isStay ? "Rooms & guests" : "Passengers"}
+                value={
+                  isStay
+                    ? `${booking.stay?.rooms} room(s) · ${booking.stay?.guests} guest(s)`
+                    : `${booking.priceSnapshot.passengers}`
+                }
               />
               <Fact
                 icon={<HiOutlineTicket />}

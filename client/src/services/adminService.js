@@ -14,6 +14,12 @@ export const adminApi = {
   listBookings:    () => api.get("/bookings").then(unwrap),
   setBookingStatus:(id, status) => api.patch(`/bookings/${id}/status`, { status }).then(unwrap),
 
+  // Hotels (website manager)
+  listHotelsAdmin: ()        => api.get("/hotels/admin/all").then(unwrap),
+  createHotel:     (payload) => api.post("/hotels", payload).then(unwrap),
+  updateHotel:     (id, p)   => api.put(`/hotels/${id}`, p).then(unwrap),
+  archiveHotel:    (id)      => api.delete(`/hotels/${id}`).then(unwrap),
+
   // Refunds (business/admin)
   listRefunds:   (status) => api.get("/refunds", { params: status ? { status } : {} }).then(unwrap),
   approveRefund: (id)     => api.post(`/refunds/${id}/approve`).then(unwrap),

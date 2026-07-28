@@ -41,6 +41,9 @@ const AdminPickupPoints   = lazy(() => import("../pages/Admin/AdminPickupPoints"
 const AdminSlots          = lazy(() => import("../pages/Admin/AdminSlots"));
 const AdminCoupons        = lazy(() => import("../pages/Admin/AdminCoupons"));
 const AdminRefunds        = lazy(() => import("../pages/Admin/AdminRefunds"));
+const AdminHotels         = lazy(() => import("../pages/Admin/AdminHotels"));
+const Hotels              = lazy(() => import("../pages/Hotels/Hotels"));
+const HotelDetail         = lazy(() => import("../pages/Hotels/HotelDetail"));
 
 const GuideDashboard      = lazy(() => import("../pages/Guide/GuideDashboard"));
 const BecomeGuide         = lazy(() => import("../pages/Guide/BecomeGuide"));
@@ -79,6 +82,8 @@ const router = createBrowserRouter([
 
       { path: "packages",           element: lazyRoute(Packages) },
       { path: "packages/:slug",     element: lazyRoute(PackageDetail) },
+      { path: "hotels",             element: lazyRoute(Hotels) },
+      { path: "hotels/:slug",       element: lazyRoute(HotelDetail) },
 
       { path: "gallery", element: lazyRoute(Gallery) },
       { path: "about",   element: lazyRoute(About) },
@@ -129,6 +134,7 @@ const router = createBrowserRouter([
 
       // Website Manager (content) — admins are blocked from these.
       { path: "packages",     element: <ProtectedRoute role="manager">{lazyRoute(AdminPackages)}</ProtectedRoute> },
+      { path: "hotels",       element: <ProtectedRoute role="manager">{lazyRoute(AdminHotels)}</ProtectedRoute> },
       { path: "destinations", element: <ProtectedRoute role="manager">{lazyRoute(AdminDestinations)}</ProtectedRoute> },
       { path: "gallery",      element: <ProtectedRoute role="manager">{lazyRoute(AdminGallery)}</ProtectedRoute> },
       { path: "faqs",         element: <ProtectedRoute role="manager">{lazyRoute(AdminFaqs)}</ProtectedRoute> },

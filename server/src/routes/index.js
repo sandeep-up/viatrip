@@ -17,6 +17,7 @@ import pickupPointRoutes from "./pickupPointRoutes.js";
 import slotRoutes from "./slotRoutes.js";
 import couponRoutes from "./couponRoutes.js";
 import refundRoutes from "./refundRoutes.js";
+import hotelRoutes from "./hotelRoutes.js";
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.use("/pickup-points", pickupPointRoutes);
 router.use("/slots",        slotRoutes);
 router.use("/coupons",      couponRoutes);
 router.use("/refunds",      refundRoutes);
+router.use("/hotels",       hotelRoutes);
 router.use("/reviews",      reviewRoutes);
 router.use("/gallery",      galleryRoutes);
 router.use("/faqs",         faqRoutes);

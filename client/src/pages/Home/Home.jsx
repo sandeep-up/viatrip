@@ -2,6 +2,7 @@ import Seo from "../../components/common/Seo";
 import Hero from "../../components/home/Hero";
 import FeaturedDestinations from "../../components/home/FeaturedDestinations";
 import PopularPackages from "../../components/home/PopularPackages";
+import FeaturedHotels from "../../components/home/FeaturedHotels";
 import WhyChooseUs from "../../components/home/WhyChooseUs";
 import Process from "../../components/home/Process";
 import Testimonials from "../../components/home/Testimonials";
@@ -20,6 +21,7 @@ function Home() {
       <Hero />
       <FeaturedDestinations />
       <PopularPackages />
+      <FeaturedHotels />
       <WhyChooseUs />
       <Process />
       <Testimonials />

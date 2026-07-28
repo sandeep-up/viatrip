@@ -10,6 +10,12 @@ import { formatINR } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { bookingsApi } from "../../services/resourceService";
 
+/** Short, readable date. Tolerates a missing value rather than rendering "Invalid Date". */
+const fmtDate = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : "—";
+
 const statusStyles = {
   pending_payment: "bg-amber-500/10 text-amber-700",
   confirmed:       "bg-emerald-500/10 text-emerald-700",
@@ -113,10 +119,10 @@ function Dashboard() {
                     className="overflow-hidden rounded-3xl border border-cream-200 bg-white shadow-[0_15px_40px_-25px_rgba(89,42,12,0.3)]"
                   >
                     <div className="grid gap-0 sm:grid-cols-[180px_1fr]">
-                      {b.package?.heroImageUrl && (
+                      {(b.hotel?.heroImageUrl || b.package?.heroImageUrl) && (
                         <img
-                          src={b.package.heroImageUrl}
-                          alt={b.package.title}
+                          src={b.hotel?.heroImageUrl || b.package.heroImageUrl}
+                          alt={b.hotel?.name || b.package.title}
                           className="h-40 w-full object-cover sm:h-full"
                         />
                       )}
@@ -128,7 +134,7 @@ function Dashboard() {
                                 {b.reference}
                               </p>
                               <h3 className="mt-1 font-heading text-lg font-bold text-ink-900">
-                                {b.package?.title ?? "Yatra"}
+                                {b.hotel?.name || b.package?.title || "Booking"}
                               </h3>
                             </div>
                             <span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${statusStyles[b.status] || "bg-cream-100 text-ink-500"}`}>
@@ -136,9 +142,21 @@ function Dashboard() {
                             </span>
                           </div>
                           <p className="mt-3 text-sm text-ink-500">
-                            Travelling {new Date(b.travelDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
-                            {" · "}
-                            {b.priceSnapshot.passengers} pax
+                            {b.kind === "hotel" ? (
+                              <>
+                                {fmtDate(b.stay?.checkIn)} → {fmtDate(b.stay?.checkOut)}
+                                {" · "}
+                                {b.stay?.nights} night{b.stay?.nights === 1 ? "" : "s"}
+                                {" · "}
+                                {b.stay?.rooms} room{b.stay?.rooms === 1 ? "" : "s"}
+                              </>
+                            ) : (
+                              <>
+                                Travelling {fmtDate(b.travelDate)}
+                                {" · "}
+                                {b.priceSnapshot.passengers} pax
+                              </>
+                            )}
                           </p>
 
                           {b.guideInfo?.arranged && (
@@ -178,10 +196,14 @@ function Dashboard() {
                               </button>
                             )}
                             <Link
-                              to={`/packages/${b.package?.slug}`}
+                              to={
+                                b.kind === "hotel"
+                                  ? `/hotels/${b.hotel?.slug}`
+                                  : `/packages/${b.package?.slug}`
+                              }
                               className="text-sm font-semibold text-saffron-600 hover:text-saffron-700"
                             >
-                              View package →
+                              {b.kind === "hotel" ? "View hotel" : "View package"} →
                             </Link>
                           </div>
                         </div>

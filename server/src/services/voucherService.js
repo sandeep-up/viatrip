@@ -53,12 +53,26 @@ export async function buildVoucher(booking) {
   return {
     reference: b.reference,
     status: b.status,
+    kind: b.kind || "package",
     issuedAt: b.createdAt,
     verifyToken: voucherToken(b.reference),
     qr,
     package: b.package
       ? { title: b.package.title, slug: b.package.slug, duration: b.package.duration }
       : null,
+    // Hotel stays render an address and a check-in/out window instead of a
+    // pickup point and itinerary.
+    hotel: b.hotel
+      ? {
+          name: b.hotel.name,
+          slug: b.hotel.slug,
+          city: b.hotel.city,
+          address: b.hotel.address,
+          checkInTime: b.hotel.checkInTime,
+          checkOutTime: b.hotel.checkOutTime,
+        }
+      : null,
+    stay: b.kind === "hotel" ? b.stay : null,
     travelDate: b.travelDate,
     pickupPoint: b.pickupPoint
       ? {

@@ -51,8 +51,27 @@ export const packagesApi = {
   bySlug:(slug) => api.get(`/packages/${slug}`).then(unwrap).then(normalizePackage),
 };
 
+function normalizeHotel(h) {
+  if (!h) return h;
+  return { ...h, id: h._id, image: h.heroImageUrl || h.image };
+}
+
+export const hotelsApi = {
+  list: (params = {}) =>
+    api.get("/hotels", { params }).then(unwrap).then((res) => ({
+      ...res,
+      items: (res?.items || []).map(normalizeHotel),
+    })),
+  cities: ()     => api.get("/hotels/cities").then(unwrap),
+  bySlug: (slug) => api.get(`/hotels/${slug}`).then(unwrap).then(normalizeHotel),
+  // Live per-night availability + pricing for a date range.
+  availability: (slug, params) =>
+    api.get(`/hotels/${slug}/availability`, { params }).then(unwrap),
+};
+
 export const bookingsApi = {
   create:      (payload)        => api.post("/bookings", payload).then(unwrap),
+  createHotel: (payload)        => api.post("/bookings/hotel", payload).then(unwrap),
   verify:      (payload)        => api.post("/bookings/verify", payload).then(unwrap),
   mine:        ()               => api.get("/bookings/mine").then(unwrap),
   detail:      (id)             => api.get(`/bookings/mine/${id}`).then(unwrap),

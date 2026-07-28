@@ -40,6 +40,30 @@ export const createBookingSchema = Joi.object({
   notes: Joi.string().max(1000).allow("").optional(),
 });
 
+export const createHotelBookingSchema = Joi.object({
+  hotelId: objectId.required(),
+  roomCode: Joi.string().max(60).required(),
+  // `greater("now")` would reject a same-day check-in once the clock passes
+  // midnight in the client's timezone, so the past-date guard lives in the
+  // controller where it can compare against the start of today.
+  checkIn: Joi.date().iso().required(),
+  checkOut: Joi.date().iso().greater(Joi.ref("checkIn")).required(),
+  rooms: Joi.number().integer().min(1).max(10).default(1),
+  guests: Joi.number().integer().min(1).max(40).default(1),
+  contact: Joi.object({
+    name: Joi.string().min(2).max(80).required(),
+    email: Joi.string().email().required(),
+    phone: Joi.string().pattern(/^\+?[0-9]{8,15}$/).required(),
+  }).required(),
+  emergencyContact: Joi.object({
+    name: Joi.string().max(80).allow("").optional(),
+    phone: Joi.string().pattern(/^\+?[0-9]{8,15}$/).allow("").optional(),
+    relation: Joi.string().max(40).allow("").optional(),
+  }).optional(),
+  couponCode: Joi.string().max(24).allow("").optional(),
+  notes: Joi.string().max(1000).allow("").optional(),
+});
+
 export const verifyPaymentSchema = Joi.object({
   bookingId: objectId.required(),
   razorpay_order_id: Joi.string().required(),

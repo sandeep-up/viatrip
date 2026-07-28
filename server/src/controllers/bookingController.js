@@ -4,6 +4,7 @@ import { ok } from "../utils/ApiResponse.js";
 
 import Booking from "../models/Booking.js";
 import Package from "../models/Package.js";
+import Hotel from "../models/Hotel.js";
 import User from "../models/User.js";
 import Slot from "../models/Slot.js";
 import PickupPoint from "../models/PickupPoint.js";
@@ -20,6 +21,11 @@ import {
 import { buildVoucher } from "../services/voucherService.js";
 import { quoteRefund } from "../services/refundService.js";
 import { processRefund } from "../services/refundProcessor.js";
+import {
+  reserveRooms,
+  releaseBookingRooms,
+  nightCount,
+} from "../services/roomAvailabilityService.js";
 
 /**
  * Atomically reserve `seats` on a departure. The conditional update guarantees
@@ -41,12 +47,30 @@ async function reserveSeats(slotId, packageId, seats) {
   );
 }
 
-/** Release seats a booking is holding, idempotently (guards double-release). */
-async function releaseSeats(booking) {
+/**
+ * Return whatever capacity a booking is holding — tour seats or hotel rooms.
+ * Both underlying releases are guarded against running twice.
+ */
+async function releaseCapacity(booking) {
+  if (booking.kind === "hotel") {
+    await releaseBookingRooms(booking);
+    return;
+  }
   if (booking.slot && booking.seatsReserved && booking.seats > 0) {
     await Slot.updateOne({ _id: booking.slot }, { $inc: { seatsBooked: -booking.seats } });
     booking.seatsReserved = false;
   }
+}
+
+/**
+ * The policy source for a booking: the hotel for a stay, the package for a
+ * tour. Either may define its own slabs; the refund engine falls back to the
+ * site-wide default when they don't.
+ */
+async function policySourceFor(booking) {
+  return booking.kind === "hotel"
+    ? Hotel.findById(booking.hotel).select("cancellationRules cancellationPolicy").lean()
+    : booking.package;
 }
 
 /**
@@ -218,6 +242,150 @@ export const createBooking = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Create a HOTEL booking + Razorpay order.
+ *
+ * Mirrors createBooking: rooms are held for every night of the stay before the
+ * order exists, and released again if anything downstream fails. Verification,
+ * cancellation and refunds are shared with tour bookings — this endpoint only
+ * covers what's genuinely different about a stay.
+ */
+export const createHotelBooking = asyncHandler(async (req, res) => {
+  const {
+    hotelId, roomCode, checkIn, checkOut,
+    rooms = 1, guests = 1,
+    contact, emergencyContact, couponCode, notes,
+  } = req.body;
+
+  const hotel = await Hotel.findById(hotelId);
+  if (!hotel || !hotel.isActive) throw ApiError.notFound("Hotel not available");
+
+  const room = (hotel.roomTypes || []).find((r) => r.code === roomCode && r.isActive !== false);
+  if (!room) throw ApiError.badRequest("That room type isn't available.");
+
+  const site = await SiteContent.getSingleton();
+  if (site.booking?.requireEmailVerification !== false && !req.user.emailVerified) {
+    throw ApiError.forbidden("Please verify your email before booking.");
+  }
+  if (site.booking?.requirePhoneVerification && !req.user.phoneVerified) {
+    throw ApiError.forbidden("Please verify your phone number before booking.");
+  }
+
+  // --- Validate the stay ----------------------------------------------------
+  const nights = nightCount(checkIn, checkOut);
+  if (nights < 1) throw ApiError.badRequest("Check-out must be after check-in.");
+
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (new Date(checkIn) < today) throw ApiError.badRequest("Check-in cannot be in the past.");
+
+  const roomCount = Math.max(1, Number(rooms));
+  const guestCount = Math.max(1, Number(guests));
+  if (guestCount > room.maxOccupancy * roomCount) {
+    throw ApiError.badRequest(
+      `${room.name} sleeps ${room.maxOccupancy} per room — please add more rooms.`
+    );
+  }
+
+  // --- Pricing (room-nights; coupon on subtotal, tax on the discounted base) -
+  const roomNights = nights * roomCount;
+  const subtotal = room.pricePerNight * roomNights;
+
+  let discount = 0;
+  let couponSnapshot = { code: null, couponId: null };
+  if (couponCode) {
+    const coupon = await Coupon.findOne({ code: String(couponCode).toUpperCase().trim() });
+    if (!coupon) throw ApiError.badRequest("That coupon code isn't valid.");
+    const userUsage = await Booking.countDocuments({
+      user: req.user._id,
+      "coupon.couponId": coupon._id,
+      status: { $ne: "cancelled" },
+    });
+    const result = coupon.evaluate({ subtotal, userUsage });
+    if (!result.ok) throw ApiError.badRequest(result.message);
+    discount = result.discount;
+    couponSnapshot = { code: coupon.code, couponId: coupon._id };
+  }
+
+  const taxPercent = site.booking?.taxPercent ?? 5;
+  const taxes = Math.round((subtotal - discount) * (taxPercent / 100));
+  const total = subtotal - discount + taxes;
+
+  // --- Hold the rooms, then build the order ---------------------------------
+  await reserveRooms({
+    hotelId: hotel._id,
+    roomCode: room.code,
+    totalRooms: room.totalRooms,
+    checkIn, checkOut,
+    rooms: roomCount,
+  });
+
+  let booking = null;
+  try {
+    booking = await Booking.create({
+      user: req.user._id,
+      kind: "hotel",
+      hotel: hotel._id,
+      stay: {
+        roomCode: room.code,
+        roomName: room.name,
+        checkIn, checkOut,
+        nights,
+        rooms: roomCount,
+        guests: guestCount,
+        roomsReserved: true,
+      },
+      travelDate: checkIn, // canonical date — keeps the refund engine uniform
+      passengers: [],
+      contact,
+      emergencyContact: emergencyContact || {},
+      coupon: couponSnapshot,
+      notes,
+      priceSnapshot: {
+        pricePerPerson: room.pricePerNight, // nightly rate
+        passengers: roomNights,             // room-nights
+        subtotal, discount, taxes, total,
+        currency: "INR",
+      },
+    });
+
+    const order = await createOrder({
+      amountInPaise: total * 100,
+      currency: booking.priceSnapshot.currency,
+      receipt: booking.reference,
+      notes: { bookingId: booking._id.toString(), hotelSlug: hotel.slug },
+    });
+
+    booking.payment.orderId = order.id;
+    await booking.save();
+
+    res.status(201).json(
+      ok(
+        {
+          booking,
+          razorpay: {
+            keyId: publicKey(),
+            orderId: order.id,
+            amount: order.amount,
+            currency: order.currency,
+          },
+        },
+        "Booking initiated"
+      )
+    );
+  } catch (err) {
+    // Hand the rooms back so a gateway hiccup doesn't strand inventory.
+    await releaseBookingRooms(
+      booking || {
+        kind: "hotel",
+        hotel: hotel._id,
+        stay: { roomCode: room.code, checkIn, checkOut, rooms: roomCount, roomsReserved: true },
+      }
+    );
+    if (booking) await booking.save().catch(() => {});
+    throw err;
+  }
+});
+
+/**
  * Verify Razorpay signature and confirm the booking.
  * If verification fails the booking is left as pending_payment so the user
  * can retry — we do NOT mark it failed on a single signature mismatch.
@@ -254,7 +422,12 @@ export const verifyPayment = asyncHandler(async (req, res) => {
   booking.payment.paidAt = new Date();
   await booking.save();
 
-  await Package.updateOne({ _id: booking.package }, { $inc: { bookingCount: 1 } });
+  // Credit the thing that was actually booked.
+  if (booking.kind === "hotel") {
+    await Hotel.updateOne({ _id: booking.hotel }, { $inc: { bookingCount: 1 } });
+  } else {
+    await Package.updateOne({ _id: booking.package }, { $inc: { bookingCount: 1 } });
+  }
 
   // Redeem the coupon now that money has actually changed hands.
   if (booking.coupon?.couponId) {
@@ -303,6 +476,7 @@ function shapeForCustomer(b) {
 export const listMyBookings = asyncHandler(async (req, res) => {
   const items = await Booking.find({ user: req.user._id })
     .populate("package", "slug title heroImageUrl duration")
+    .populate("hotel", "slug name city heroImageUrl")
     .populate("guide", "name phone")
     .populate("pickupPoint", "name city reportingTime")
     .sort({ createdAt: -1 })
@@ -313,6 +487,7 @@ export const listMyBookings = asyncHandler(async (req, res) => {
 export const getMyBooking = asyncHandler(async (req, res) => {
   const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id })
     .populate("package")
+    .populate("hotel", "slug name city address heroImageUrl checkInTime checkOutTime")
     .populate("guide", "name phone")
     .populate("pickupPoint", "name city address reportingTime mapUrl")
     .lean();
@@ -327,6 +502,7 @@ export const getMyBooking = asyncHandler(async (req, res) => {
 export const getMyVoucher = asyncHandler(async (req, res) => {
   const booking = await Booking.findOne({ _id: req.params.id, user: req.user._id })
     .populate("package", "title slug duration")
+    .populate("hotel", "name slug city address checkInTime checkOutTime")
     .populate("pickupPoint", "name city address reportingTime mapUrl");
   if (!booking) throw ApiError.notFound();
   if (!["confirmed", "completed"].includes(booking.status)) {
@@ -351,7 +527,7 @@ export const getCancellationQuote = asyncHandler(async (req, res) => {
   }
 
   const paid = booking.payment?.status === "paid";
-  const quote = await quoteRefund(booking, booking.package);
+  const quote = await quoteRefund(booking, await policySourceFor(booking));
 
   res.json(
     ok({
@@ -380,10 +556,10 @@ export const cancelMyBooking = asyncHandler(async (req, res) => {
   }
 
   const wasPaid = booking.payment?.status === "paid";
-  const quote = wasPaid ? await quoteRefund(booking, booking.package) : null;
+  const quote = wasPaid ? await quoteRefund(booking, await policySourceFor(booking)) : null;
 
   booking.status = "cancelled";
-  await releaseSeats(booking); // free the seat(s) back to the departure
+  await releaseCapacity(booking); // free the seats / rooms back to inventory
   await booking.save();
 
   await AuditLog.record({
@@ -462,6 +638,7 @@ export const listAll = asyncHandler(async (req, res) => {
   const items = await Booking.find(filter)
     .populate("user", "name email phone")
     .populate("package", "slug title")
+    .populate("hotel", "slug name city")
     .populate("guide", "name email phone")
     .populate("pickupPoint", "name city")
     .sort({ createdAt: -1 })
@@ -486,7 +663,7 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
 
   booking.status = status;
   if (status === "refunded") booking.payment.status = "refunded";
-  if (["cancelled", "refunded"].includes(status)) await releaseSeats(booking);
+  if (["cancelled", "refunded"].includes(status)) await releaseCapacity(booking);
   await booking.save();
 
   res.json(ok(booking, `Booking marked ${status}`));
