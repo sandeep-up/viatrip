@@ -130,6 +130,12 @@ export const reviewsApi = {
   reviewable:    ()     => api.get("/reviews/reviewable").then(unwrap),
 };
 
+/** The signed-in user's own profile. */
+export const usersApi = {
+  me:       ()        => api.get("/users/me").then(unwrap),
+  updateMe: (payload) => api.patch("/users/me", payload).then(unwrap),
+};
+
 /** In-app notifications for the header bell. */
 export const notificationsApi = {
   list:        ()   => api.get("/notifications").then(unwrap),
