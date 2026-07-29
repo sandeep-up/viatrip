@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { HiMenu, HiX } from "react-icons/hi";
 
-import navigation, { authAction, primaryAction } from "../../constants/navigation";
+import fallbackNavigation, { authAction, primaryAction } from "../../constants/navigation";
 import { useSite } from "../../context/SiteContext";
 import { useAuth } from "../../context/AuthContext";
 import NotificationBell from "./NotificationBell";
@@ -14,6 +14,9 @@ function Navbar() {
   const { user } = useAuth();
   const site = useSite();
   const brand = site.brand || {};
+  // Manager-editable menu. Falls back to the built-in list if it's ever empty,
+  // so clearing it in the dashboard can't leave the site with no navigation.
+  const navigation = site.navigation?.length ? site.navigation : fallbackNavigation;
 
   // Each role has its own home base.
   const dashboardPath =

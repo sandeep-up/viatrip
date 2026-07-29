@@ -46,6 +46,58 @@ const cancellationRuleSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/**
+ * A repeatable content card: the "Why ViaTrip" pillars, the "How it works"
+ * steps, and the About values all share this shape.
+ *
+ * `icon` is a STRING KEY (e.g. "temple", "compass"), not markup — the component
+ * maps it to a react-icons component. That keeps this document
+ * JSON-serializable and, more importantly, stops a content editor from being
+ * able to inject markup into the page.
+ */
+const contentCardSchema = new mongoose.Schema(
+  {
+    icon: { type: String, default: "" },
+    number: { type: String, default: "" }, // "01", "02" — for numbered steps
+    title: { type: String, required: true },
+    body: { type: String, default: "" },
+    imageUrl: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
+/** A section wrapper: heading block plus its cards. */
+function sectionWithCards(cardsKey) {
+  return new mongoose.Schema(
+    {
+      eyebrow: { type: String, default: "" },
+      title: { type: String, default: "" },
+      description: { type: String, default: "" },
+      [cardsKey]: { type: [contentCardSchema], default: [] },
+    },
+    { _id: false }
+  );
+}
+
+/** An About-page team member. Shape matches what the page already renders. */
+const teamMemberSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    role: { type: String, default: "" },
+    imageUrl: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
+/** One primary-navigation entry. */
+const navItemSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    path: { type: String, required: true },
+  },
+  { _id: false }
+);
+
 const siteContentSchema = new mongoose.Schema(
   {
     // Guarantees a single row: every write targets { key: "singleton" }.
@@ -82,6 +134,28 @@ const siteContentSchema = new mongoose.Schema(
 
     // --- Statistics band ---
     stats: { type: [statSchema], default: [] },
+
+    /**
+     * Primary navigation. Empty ⇒ the client falls back to its built-in menu,
+     * so a manager who clears this by accident doesn't strand the whole site
+     * without navigation.
+     */
+    navigation: { type: [navItemSchema], default: [] },
+
+    // --- Marketing sections, fully manager-editable ---
+    whyChooseUs: { type: sectionWithCards("pillars"), default: () => ({}) },
+    process:     { type: sectionWithCards("steps"),   default: () => ({}) },
+
+    /** The About page. `story` and `numbers` are free-form blocks. */
+    about: {
+      eyebrow: { type: String, default: "" },
+      title: { type: String, default: "" },
+      description: { type: String, default: "" },
+      story: { type: [String], default: [] },       // paragraphs
+      numbers: { type: [statSchema], default: [] }, // { value, label }
+      values: { type: [contentCardSchema], default: [] },
+      team: { type: [teamMemberSchema], default: [] },
+    },
 
     // --- Contact / company info ---
     contact: {

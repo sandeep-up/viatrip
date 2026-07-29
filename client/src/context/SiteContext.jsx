@@ -4,6 +4,10 @@ import { siteApi } from "../services/resourceService";
 import fallbackSite from "../config/site";
 import fallbackHero from "../data/hero";
 import fallbackFooter from "../data/footer";
+import fallbackWhyChooseUs from "../data/whyChooseUs";
+import fallbackProcess from "../data/process";
+import fallbackAbout from "../data/about";
+import fallbackNavigation from "../constants/navigation";
 
 /**
  * SiteContext — the single source of site-wide content for the whole app.
@@ -42,6 +46,10 @@ function buildFallback() {
       searchDurations: fallbackHero.search?.durations || [],
     },
     stats: fallbackHero.stats || [],
+    navigation: fallbackNavigation,
+    whyChooseUs: fallbackWhyChooseUs,
+    process: fallbackProcess,
+    about: fallbackAbout,
     contact: fallbackSite.contact,
     socials: fallbackSite.socials,
     footer: fallbackFooter,
@@ -81,14 +89,39 @@ export function SiteProvider({ children }) {
   );
 }
 
-/** Shallow-per-section merge: DB values win, fallback fills the gaps. */
+/**
+ * Is this value "unset" for merge purposes?
+ *
+ * Mongoose materialises subdocument defaults, so a section the manager has
+ * never touched arrives as `{ title: "", pillars: [] }` rather than absent.
+ * Treating those as real values would overwrite the fallback and render the
+ * section blank — so empty strings and empty arrays count as unset.
+ */
+function isEmpty(v) {
+  if (v === undefined || v === null || v === "") return true;
+  if (Array.isArray(v)) return v.length === 0;
+  return false;
+}
+
+/**
+ * Recursive merge: DB values win, the fallback fills every gap.
+ *
+ * Recursion matters for nested sections — a manager who sets only
+ * `whyChooseUs.title` must keep the fallback pillars, not lose them.
+ */
 function mergeContent(base, incoming) {
   const out = { ...base };
   for (const key of Object.keys(incoming)) {
     const v = incoming[key];
+    if (isEmpty(v)) continue; // keep the fallback
+
     if (v && typeof v === "object" && !Array.isArray(v)) {
-      out[key] = { ...(base[key] || {}), ...v };
-    } else if (v !== undefined && v !== null && v !== "") {
+      const baseVal = base?.[key];
+      out[key] =
+        baseVal && typeof baseVal === "object" && !Array.isArray(baseVal)
+          ? mergeContent(baseVal, v)
+          : v;
+    } else {
       out[key] = v;
     }
   }

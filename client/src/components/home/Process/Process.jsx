@@ -9,7 +9,7 @@ import {
 import Section from "../../ui/Section";
 import SectionHeading from "../../ui/SectionHeading";
 
-import process from "../../../data/process";
+import { useSite } from "../../../context/SiteContext";
 
 const iconMap = {
   compass: HiOutlineLocationMarker,
@@ -19,6 +19,9 @@ const iconMap = {
 };
 
 function Process() {
+  // Manager-editable via Site Content, with built-in defaults as fallback.
+  const process = useSite().process || {};
+  const steps = process.steps || [];
   return (
     <Section id="process" tone="cream">
       <SectionHeading
@@ -39,7 +42,7 @@ function Process() {
         />
 
         <ol className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
-          {process.steps.map((s, i) => {
+          {steps.map((s, i) => {
             const Icon = iconMap[s.icon] ?? HiOutlineSparkles;
             return (
               <motion.li

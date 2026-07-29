@@ -492,6 +492,50 @@ const siteContentSeed = {
     entity: "ViaTrip Journeys Pvt. Ltd.",
     gstin: "09AABCV1234A1Z5",
   },
+  /**
+   * Marketing sections. Seeded so the Website Manager opens Site Content and
+   * sees the copy that's actually live, rather than blank fields — the client
+   * carries the same text as a fallback, which would otherwise make the
+   * dashboard look empty while the site renders fine.
+   */
+  navigation: [
+    { name: "Home",         path: "/" },
+    { name: "Destinations", path: "/destinations" },
+    { name: "Packages",     path: "/packages" },
+    { name: "Hotels",       path: "/hotels" },
+    { name: "Gallery",      path: "/gallery" },
+    { name: "About",        path: "/about" },
+    { name: "Contact",      path: "/contact" },
+  ],
+
+  whyChooseUs: {
+    eyebrow: "Why ViaTrip",
+    title: "Pilgrimage, planned like a prayer",
+    description:
+      "We combine deep scriptural knowledge with modern comfort so every yatra feels effortless, meaningful and safe.",
+    pillars: [
+      { icon: "temple",  title: "VIP Darshan Access",        body: "Skip the queues at Kashi Vishwanath, Ram Mandir, Banke Bihari and more with reserved darshan slots arranged in advance." },
+      { icon: "pandit",  title: "In-house Pandits & Pujaris", body: "Every itinerary is designed with panditji guidance so your rituals — snan, sankalp, aarti — are performed with authenticity." },
+      { icon: "shield",  title: "Safe & Verified Stays",      body: "Hand-picked hotels near the temples, vetted for cleanliness, veg meals and quiet evenings after long darshan days." },
+      { icon: "car",     title: "Sanitised AC Transport",     body: "Professional drivers, comfortable AC vehicles and door-to-door pickup — no auto-haggling, no last-minute surprises." },
+      { icon: "support", title: "24×7 On-trip Support",       body: "A dedicated yatra manager on WhatsApp for the entire journey — from your first darshan to your last aarti." },
+      { icon: "price",   title: "Transparent Pricing",        body: "Every rupee accounted for. No hidden fees, no forced shopping stops — just the pilgrimage you signed up for." },
+    ],
+  },
+
+  process: {
+    eyebrow: "How It Works",
+    title: "Your sacred journey, in four gentle steps",
+    description:
+      "From your first click to the final aarti, we walk beside you every step of the way.",
+    steps: [
+      { number: "01", icon: "compass",  title: "Choose your destination",     body: "Pick a sacred city or a multi-city yatra that resonates with you." },
+      { number: "02", icon: "calendar", title: "Select dates & package",      body: "Compare hand-crafted packages and lock in the dates that suit your family." },
+      { number: "03", icon: "card",     title: "Book securely online",        body: "Reserve your yatra with a small advance. Razorpay-secured, refundable per policy." },
+      { number: "04", icon: "sparkle",  title: "Travel with peace of mind",   body: "Meet your yatra manager on arrival — everything from darshan to dinner is handled." },
+    ],
+  },
+
   // NOTE: $set replaces this whole subdocument, so schema defaults do NOT
   // apply on re-seed — the cancellation slabs must be listed explicitly here.
   booking: {

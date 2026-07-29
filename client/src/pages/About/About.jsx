@@ -3,9 +3,16 @@ import Section from "../../components/ui/Section";
 import SectionHeading from "../../components/ui/SectionHeading";
 import Button from "../../components/ui/Button";
 
-import about from "../../data/about";
+import { useSite } from "../../context/SiteContext";
 
 function About() {
+  // Manager-editable via Site Content, with built-in defaults as fallback.
+  // Each list is defaulted separately so clearing one can't crash the page.
+  const about = useSite().about || {};
+  const story = about.story || [];
+  const numbers = about.numbers || [];
+  const values = about.values || [];
+  const team = about.team || [];
   return (
     <>
       <PageHeader
@@ -24,14 +31,14 @@ function About() {
           <div>
             <SectionHeading align="left" eyebrow="Our Story" title="How ViaTrip began" />
             <div className="mt-6 space-y-5 text-base leading-relaxed text-ink-500">
-              {about.story.map((p, i) => (
+              {story.map((p, i) => (
                 <p key={i}>{p}</p>
               ))}
             </div>
           </div>
 
           <ul className="grid grid-cols-2 gap-4">
-            {about.numbers.map((n) => (
+            {numbers.map((n) => (
               <li
                 key={n.label}
                 className="rounded-2xl border border-cream-200 bg-white p-6 text-center shadow-[0_15px_40px_-25px_rgba(89,42,12,0.3)]"
@@ -55,7 +62,7 @@ function About() {
           title="Values that shape every yatra"
         />
         <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {about.values.map((v) => (
+          {values.map((v) => (
             <div
               key={v.title}
               className="rounded-2xl border border-cream-200 bg-cream-50 p-6 transition-colors hover:border-saffron-200"
@@ -71,7 +78,7 @@ function About() {
       <Section tone="cream">
         <SectionHeading eyebrow="The People" title="Meet the ViaTrip team" />
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {about.team.map((t) => (
+          {team.map((t) => (
             <div
               key={t.name}
               className="rounded-3xl border border-cream-200 bg-white p-6 text-center shadow-[0_15px_40px_-25px_rgba(89,42,12,0.3)]"

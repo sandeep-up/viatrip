@@ -11,10 +11,10 @@ import {
 import Section from "../../ui/Section";
 import SectionHeading from "../../ui/SectionHeading";
 
-import whyChooseUs from "../../../data/whyChooseUs";
+import { useSite } from "../../../context/SiteContext";
 
 /**
- * String → icon map kept in one place so `data/whyChooseUs.js` can stay pure
+ * String → icon map kept in one place so the CMS content can stay pure
  * data (serializable, backend-friendly).
  */
 const iconMap = {
@@ -27,6 +27,10 @@ const iconMap = {
 };
 
 function WhyChooseUs() {
+  // Manager-editable via Site Content; SiteContext supplies the built-in
+  // defaults whenever a field hasn't been set in the dashboard.
+  const whyChooseUs = useSite().whyChooseUs || {};
+  const pillars = whyChooseUs.pillars || [];
   return (
     <Section id="why-viatrip" tone="gradient">
       <SectionHeading
@@ -36,7 +40,7 @@ function WhyChooseUs() {
       />
 
       <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-        {whyChooseUs.pillars.map((p, i) => {
+        {pillars.map((p, i) => {
           const Icon = iconMap[p.icon] ?? HiOutlineSparkles;
           return (
             <motion.li

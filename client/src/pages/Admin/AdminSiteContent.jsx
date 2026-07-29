@@ -166,6 +166,63 @@ function AdminSiteContent() {
           </Grid>
         </Card>
 
+        {/* Navigation */}
+        <Card title="Navigation Menu">
+          <p className="text-xs text-ink-500">
+            The main menu. Leave empty to use the built-in default — the site never
+            renders without navigation.
+          </p>
+          <JsonField
+            label="Menu items [{name, path}]"
+            rows={10}
+            value={doc.navigation}
+            onChange={(v) => setDoc((d) => ({ ...d, navigation: v || [] }))}
+          />
+        </Card>
+
+        {/* Home: Why Choose Us */}
+        <Card title='Home — "Why Choose Us"'>
+          <Grid>
+            <Text label="Eyebrow" value={doc.whyChooseUs?.eyebrow} onChange={(v) => setField("whyChooseUs", "eyebrow", v)} />
+            <Text label="Title"   value={doc.whyChooseUs?.title}   onChange={(v) => setField("whyChooseUs", "title", v)} />
+          </Grid>
+          <Textarea label="Description" value={doc.whyChooseUs?.description} onChange={(v) => setField("whyChooseUs", "description", v)} />
+          <JsonField
+            label="Pillars [{icon, title, body}] — icon is a key like temple / pandit / shield"
+            rows={14}
+            value={doc.whyChooseUs?.pillars}
+            onChange={(v) => setField("whyChooseUs", "pillars", v || [])}
+          />
+        </Card>
+
+        {/* Home: How it works */}
+        <Card title='Home — "How It Works"'>
+          <Grid>
+            <Text label="Eyebrow" value={doc.process?.eyebrow} onChange={(v) => setField("process", "eyebrow", v)} />
+            <Text label="Title"   value={doc.process?.title}   onChange={(v) => setField("process", "title", v)} />
+          </Grid>
+          <Textarea label="Description" value={doc.process?.description} onChange={(v) => setField("process", "description", v)} />
+          <JsonField
+            label="Steps [{number, icon, title, body}]"
+            rows={14}
+            value={doc.process?.steps}
+            onChange={(v) => setField("process", "steps", v || [])}
+          />
+        </Card>
+
+        {/* About page */}
+        <Card title="About Page">
+          <Grid>
+            <Text label="Eyebrow" value={doc.about?.eyebrow} onChange={(v) => setField("about", "eyebrow", v)} />
+            <Text label="Title"   value={doc.about?.title}   onChange={(v) => setField("about", "title", v)} />
+          </Grid>
+          <Textarea label="Description" value={doc.about?.description} onChange={(v) => setField("about", "description", v)} />
+          <JsonField label="Story paragraphs (string[])" rows={8}  value={doc.about?.story}   onChange={(v) => setField("about", "story", v || [])} />
+          <JsonField label="Numbers [{value, label}]"    rows={8}  value={doc.about?.numbers} onChange={(v) => setField("about", "numbers", v || [])} />
+          <JsonField label="Values [{title, body}]"      rows={10} value={doc.about?.values}  onChange={(v) => setField("about", "values", v || [])} />
+          <JsonField label="Team [{name, role}]"         rows={10} value={doc.about?.team}    onChange={(v) => setField("about", "team", v || [])} />
+        </Card>
+
         {/* Booking rules */}
         <Card title="Booking Rules">
           <Grid>
