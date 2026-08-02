@@ -26,10 +26,10 @@ import {
   releaseBookingRooms,
   nightCount,
 } from "../services/roomAvailabilityService.js";
-import {
-  notifyBookingConfirmed,
-  notifyBookingCancelled,
-} from "../services/notificationService.js";
+// Notifications are no longer called directly — they are triggered by events
+// published to the bus, which dispatches them to a Kafka consumer when one is
+// available and runs them inline when it is not.
+import { publish, publishAsync } from "../services/eventBus.js";
 
 /**
  * Atomically reserve `seats` on a departure. The conditional update guarantees
@@ -449,13 +449,23 @@ export const verifyPayment = asyncHandler(async (req, res) => {
     ip: req.ip,
   });
 
-  // Confirmation email + in-app notice. Re-read with the target populated so
-  // the template can name what was booked; notify() swallows its own failures,
-  // so a mail outage can't fail a payment that already succeeded.
-  const populated = await Booking.findById(booking._id)
-    .populate("package", "title slug")
-    .populate("hotel", "name slug");
-  await notifyBookingConfirmed(populated);
+  /**
+   * Hand the side effects to the event bus instead of doing them here.
+   *
+   * With Kafka running, this returns as soon as the event is queued and a
+   * separate consumer sends the confirmation email — so the customer's
+   * checkout no longer waits on the email provider. Without Kafka, the same
+   * handler runs inline and behaviour is unchanged.
+   *
+   * Only the id is published, not the document: the consumer re-reads current
+   * state rather than working from a snapshot that may already be stale.
+   */
+  await publish("booking.confirmed", { bookingId: booking._id.toString() });
+
+  publishAsync("payment.verified", {
+    bookingId: booking._id.toString(),
+    amount: booking.priceSnapshot?.total ?? 0,
+  });
 
   res.json(ok(booking, "Payment verified — booking confirmed"));
 });
@@ -586,7 +596,10 @@ export const cancelMyBooking = asyncHandler(async (req, res) => {
 
   // Unpaid booking (abandoned checkout): nothing to refund.
   if (!wasPaid) {
-    await notifyBookingCancelled(booking, null);
+    await publish("booking.cancelled", {
+      bookingId: booking._id.toString(),
+      refundId: null,
+    });
     return res.json(ok({ booking, refund: null }, "Booking cancelled"));
   }
 
@@ -635,13 +648,13 @@ export const cancelMyBooking = asyncHandler(async (req, res) => {
   // client isn't handed the stale `cancelled` snapshot from above.
   const fresh = await Booking.findById(booking._id).lean();
 
-  // One cancellation email covering the refund outcome. processRefund sends its
-  // own "refund sent" note only for the admin-approval path, so auto-approved
-  // refunds aren't announced twice.
-  await notifyBookingCancelled(
-    await Booking.findById(booking._id).populate("package", "title slug").populate("hotel", "name slug"),
-    refund
-  );
+  // One cancellation notice covering the refund outcome. processRefund emits
+  // its own "refund sent" event only on the admin-approval path, so an
+  // auto-approved refund isn't announced twice.
+  await publish("booking.cancelled", {
+    bookingId: booking._id.toString(),
+    refundId: refund?._id?.toString() || null,
+  });
 
   res.json(
     ok(

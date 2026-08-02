@@ -9,7 +9,11 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/scripts/seed.js",
-    "set-password": "node src/scripts/setPassword.js"
+    "set-password": "node src/scripts/setPassword.js",
+    "consumer": "node src/scripts/consumer.js",
+    "consumer:dev": "nodemon src/scripts/consumer.js",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
   },
   "engines": {
     "node": ">=18.17"
@@ -24,8 +28,10 @@
     "express-rate-limit": "^7.4.1",
     "google-auth-library": "^9.15.1",
     "helmet": "^7.1.0",
+    "ioredis": "^5.4.1",
     "joi": "^17.13.3",
     "jsonwebtoken": "^9.0.2",
+    "kafkajs": "^2.2.4",
     "mongoose": "^8.8.1",
     "morgan": "^1.10.0",
     "multer": "^2.2.0",

@@ -1,6 +1,8 @@
 import env from "./config/env.js";
 
 import { connectDB } from "./config/db.js";
+import { getRedis, closeRedis } from "./config/redis.js";
+import { initKafkaProducer, closeKafka } from "./config/kafka.js";
 import { verifyEmailTransport } from "./services/emailService.js";
 import { autoAssignGuides } from "./services/guideService.js";
 import {
@@ -68,9 +70,24 @@ async function start() {
   // Log Resend health at boot (non-blocking) so email issues are visible early.
   verifyEmailTransport().catch(() => {});
 
+  /**
+   * Bring up Redis and Kafka if they are configured.
+   *
+   * Both are optional accelerators. `getRedis()` connects lazily in the
+   * background and `initKafkaProducer()` resolves to null on failure — neither
+   * can block or fail startup, so the API boots identically whether or not
+   * they are present.
+   */
+  getRedis();
+  await initKafkaProducer();
+
   const server = app.listen(env.port, () => {
     console.log(`[viatrip] API listening on http://localhost:${env.port}`);
     console.log(`[viatrip] env=${env.nodeEnv} · client=${env.clientUrl}`);
+    console.log(
+      `[viatrip] cache=${env.redis.url ? "redis" : "off"} · ` +
+        `events=${env.kafka.brokers.length ? "kafka" : "inline"}`
+    );
   });
 
   // Guide auto-assignment scheduler.
@@ -88,7 +105,12 @@ async function start() {
   // Graceful shutdown
   const shutdown = (signal) => {
     console.log(`\n[viatrip] ${signal} received — shutting down…`);
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      // Close the broker connections too, so Kafka doesn't wait out its
+      // session timeout before rebalancing the consumer group.
+      await Promise.allSettled([closeRedis(), closeKafka()]);
+      process.exit(0);
+    });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
   process.on("SIGINT", () => shutdown("SIGINT"));

@@ -5,7 +5,11 @@ import cookieParser from "cookie-parser";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 
+import mongoose from "mongoose";
+
 import env from "./config/env.js";
+import { redisStatus } from "./config/redis.js";
+import { kafkaStatus } from "./config/kafka.js";
 import routes from "./routes/index.js";
 import { razorpayWebhook } from "./controllers/webhookController.js";
 import { errorHandler } from "./middleware/errorHandler.js";
@@ -86,6 +90,28 @@ app.use(
 
 // Static — served for local Cloudinary fallback.
 app.use("/uploads", express.static("uploads"));
+
+/**
+ * Health check.
+ *
+ * Reports each dependency separately, and treats Redis and Kafka as
+ * "degraded" rather than "down" — the app is fully functional without them,
+ * just slower and less decoupled. Only MongoDB failing makes this unhealthy.
+ */
+app.get("/health", (req, res) => {
+  const dbUp = mongoose.connection.readyState === 1;
+
+  res.status(dbUp ? 200 : 503).json({
+    status: dbUp ? "ok" : "unhealthy",
+    uptime: Math.floor(process.uptime()),
+    services: {
+      mongodb: dbUp ? "connected" : "disconnected",
+      redis: redisStatus(),   // disabled | connecting | ready | failed
+      kafka: kafkaStatus(),   // disabled | connecting | ready | failed
+    },
+    timestamp: new Date().toISOString(),
+  });
+});
 
 // --- API ---
 app.use("/api/v1", routes);

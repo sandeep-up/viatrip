@@ -8,7 +8,7 @@ import Refund from "../models/Refund.js";
 import Booking from "../models/Booking.js";
 import AuditLog from "../models/AuditLog.js";
 import { createRefund } from "./razorpayService.js";
-import { notifyRefundProcessed } from "./notificationService.js";
+import { publish } from "./eventBus.js";
 
 /**
  * Send an approved refund to Razorpay and record the outcome.
@@ -84,10 +84,12 @@ export async function processRefund(refundId, actor = null, { notify = true } = 
     });
 
     if (notify) {
-      const booking = await Booking.findById(claimed.booking)
-        .populate("package", "title slug")
-        .populate("hotel", "name slug");
-      if (booking) await notifyRefundProcessed(booking, claimed);
+      // Published rather than sent directly, so an admin approving a batch of
+      // refunds isn't held up by the email provider on each one.
+      await publish("refund.processed", {
+        bookingId: claimed.booking.toString(),
+        refundId: claimed._id.toString(),
+      });
     }
 
     return claimed;

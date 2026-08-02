@@ -77,6 +77,38 @@ const env = {
     windowMinutes: Number(process.env.RATE_LIMIT_WINDOW_MINUTES) || 15,
     maxRequests: Number(process.env.RATE_LIMIT_MAX_REQUESTS) || 300,
   },
+
+  /**
+   * Redis — OPTIONAL. Caches read-heavy, rarely-changing data.
+   * With no REDIS_URL the app runs exactly as before, just with more database
+   * reads. Never make this required: a cache that can take the site down is
+   * worse than no cache.
+   */
+  redis: {
+    url: process.env.REDIS_URL || "",
+    // Long TTL for site content — it changes weekly and is explicitly
+    // invalidated the moment a manager saves.
+    siteContentTtl: Number(process.env.CACHE_TTL_SITE) || 3600,
+    // Shorter for the catalogue, which managers edit more often.
+    catalogueTtl: Number(process.env.CACHE_TTL_CATALOGUE) || 300,
+  },
+
+  /**
+   * Kafka — OPTIONAL. Moves side effects (email, notifications, analytics)
+   * off the request path. With no brokers configured, eventBus runs the same
+   * handlers inline and behaviour is unchanged.
+   */
+  kafka: {
+    brokers: (process.env.KAFKA_BROKERS || "")
+      .split(",")
+      .map((b) => b.trim())
+      .filter(Boolean),
+    clientId: process.env.KAFKA_CLIENT_ID || "viatrip-api",
+    ssl: process.env.KAFKA_SSL === "true",
+    username: process.env.KAFKA_USERNAME || "",
+    password: process.env.KAFKA_PASSWORD || "",
+    mechanism: process.env.KAFKA_MECHANISM || "plain",
+  },
 };
 
 export default env;
