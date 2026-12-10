@@ -89,6 +89,10 @@ Everything else fails gracefully — SMTP falls back to logging, Cloudinary fall
 
 See [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example).
 
+### AI trip planner (optional)
+
+Set `ANTHROPIC_API_KEY` on the server to enable the "Yatra Guide" chat widget. Without it the widget stays hidden. See [AI_ASSISTANT_GUIDE.md](AI_ASSISTANT_GUIDE.md).
+
 ---
 
 ## Deployment
