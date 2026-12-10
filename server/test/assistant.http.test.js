@@ -45,7 +45,9 @@ test("GET /assistant/status reports availability and nothing sensitive", async (
   assert.equal(body.data.enabled, true);
   const raw = JSON.stringify(body);
   assert.ok(!raw.includes("sk-ant"));
+  assert.ok(!raw.includes("AIza"));
   assert.ok(!raw.includes("claude"));
+  assert.ok(!raw.includes("gemini"));
 });
 
 test("POST /assistant/chat happy path returns reply, cards and suggestions", async () => {
@@ -61,6 +63,7 @@ test("POST /assistant/chat happy path returns reply, cards and suggestions", asy
   assert.equal(body.data.packages[0].slug, "varanasi-classic");
   assert.deepEqual(body.data.suggestions, ["Tell me more"]);
   assert.ok(!JSON.stringify(body).includes("sk-ant"));
+  assert.ok(!JSON.stringify(body).includes("AIza"));
 });
 
 test("conversation history is forwarded to the provider (context retention)", async () => {

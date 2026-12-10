@@ -11,6 +11,8 @@ process.env.REDIS_URL = "";
 process.env.KAFKA_BROKERS = "";
 // A fake key so the assistant counts as "configured"; the provider itself is
 // replaced by a scripted fake in every test that reaches it.
+process.env.AI_PROVIDER = "gemini";
+process.env.GEMINI_API_KEY = "AIza-test-SECRET-should-never-leak";
 process.env.ANTHROPIC_API_KEY = "sk-ant-test-SECRET-should-never-leak";
 process.env.ASSISTANT_ENABLED = "true";
 // High limits for the full-app tests; limiter behaviour is tested separately

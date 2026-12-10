@@ -22,6 +22,34 @@ for (const key of required) {
   }
 }
 
+/**
+ * AI provider config. "gemini" (Google — has a free tier) is the default;
+ * "anthropic" (Claude) is the paid alternative.
+ */
+function aiConfig() {
+  const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
+  const defaults = { gemini: "gemini-3.8-flash", anthropic: "claude-opus-5-5" };
+  const prefix = { gemini: "gemini", anthropic: "claude" };
+
+  // Ignore an AI_MODEL that belongs to the other provider (e.g. a leftover
+  // claude-* value after switching to Gemini) rather than failing every call.
+  let model = (process.env.AI_MODEL || "").trim();
+  if (!model || (prefix[provider] && !model.toLowerCase().startsWith(prefix[provider]))) {
+    model = defaults[provider] || model;
+  }
+
+  return {
+    provider,
+    apiKey: provider === "anthropic" ? process.env.ANTHROPIC_API_KEY || "" : process.env.GEMINI_API_KEY || "",
+    model,
+    maxTokens: Number(process.env.AI_MAX_TOKENS) || 4000,
+    timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 25_000,
+    // Anthropic only:
+    effort: process.env.AI_EFFORT || "low",
+    refusalFallback: process.env.AI_REFUSAL_FALLBACK !== "false",
+  };
+}
+
 const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   isProd: process.env.NODE_ENV === "production",
@@ -99,16 +127,7 @@ const env = {
    * and the widget hides itself; nothing else on the site is affected.
    * The key is only ever read here and never sent to the client.
    */
-  ai: {
-    provider: (process.env.AI_PROVIDER || "anthropic").toLowerCase(),
-    apiKey: process.env.ANTHROPIC_API_KEY || "",
-    model: process.env.AI_MODEL || "claude-opus-5-5",
-    effort: process.env.AI_EFFORT || "low",
-    maxTokens: Number(process.env.AI_MAX_TOKENS) || 4000,
-    timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 25_000,
-    // Server-side refusal fallback (Anthropic beta). Set to "false" to disable.
-    refusalFallback: process.env.AI_REFUSAL_FALLBACK !== "false",
-  },
+  ai: aiConfig(),
 
   assistant: {
     enabled: process.env.ASSISTANT_ENABLED !== "false",

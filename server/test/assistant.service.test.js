@@ -94,7 +94,7 @@ test("refusal and unparseable output return a safe fallback", async () => {
   setAiProviderForTesting(fakeProvider([{ stopReason: "refusal", text: "" }]));
   assert.match((await ask("x")).reply, /can't help/);
 
-  setAiProviderForTesting(fakeProvider([{ stopReason: "end_turn", text: "not json" }]));
+  setAiProviderForTesting(fakeProvider([{ stopReason: "end_turn", text: '{"reply": broken' }]));
   assert.match((await ask("x")).reply, /couldn't/);
 });
 
@@ -115,4 +115,16 @@ test("sanitizeAnswer tolerates missing/garbage fields", () => {
   assert.ok(a.reply.length > 0);
   assert.deepEqual(a.recommendedPackageSlugs, []);
   assert.equal(a.itinerary, null);
+});
+
+test("prose answers (no JSON) are used as the reply, without cards", async () => {
+  setAiProviderForTesting(fakeProvider([{ stopReason: "end_turn", text: "Varanasi is lovely in winter." }]));
+  const res = await ask("When should I go?");
+  assert.equal(res.reply, "Varanasi is lovely in winter.");
+  assert.equal(res.packages.length, 0);
+});
+
+test("JSON wrapped in a code fence is accepted", async () => {
+  setAiProviderForTesting(fakeProvider([{ stopReason: "end_turn", text: '```json\n{"reply":"Fenced ok","recommendedPackageSlugs":[],"recommendedHotelSlugs":[],"itinerary":null,"suggestions":[]}\n```' }]));
+  assert.equal((await ask("x")).reply, "Fenced ok");
 });
