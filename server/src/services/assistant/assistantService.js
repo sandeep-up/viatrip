@@ -45,7 +45,7 @@ export async function chat({ messages, page, today = new Date().toISOString().sl
         const out = await runTool(call.name, call.input);
         out.seen.packages.forEach((s) => seen.packages.add(s));
         out.seen.hotels.forEach((s) => seen.hotels.add(s));
-        return { id: call.id, content: out.content, isError: out.isError };
+        return { id: call.id, name: call.name, nativeId: call.nativeId, content: out.content, isError: out.isError };
       })
     );
 
@@ -60,7 +60,9 @@ export async function chat({ messages, page, today = new Date().toISOString().sl
     };
   }
 
-  const parsed = parseAnswer(result.text);
+  // Providers without native JSON mode can occasionally answer in prose;
+  // that is still a usable reply (just without cards).
+  const parsed = parseAnswer(result.text) ?? plainTextAnswer(result.text);
   if (!parsed) return fallbackAnswer();
 
   const answer = sanitizeAnswer(parsed);
@@ -94,8 +96,16 @@ async function callProvider(provider, args) {
   }
 }
 
+function plainTextAnswer(text) {
+  const t = String(text || "").trim();
+  if (!t || t.startsWith("{") || t.startsWith("```")) return null;
+  return { reply: t, recommendedPackageSlugs: [], recommendedHotelSlugs: [], itinerary: null, suggestions: [] };
+}
+
 function parseAnswer(text) {
   if (!text) return null;
+  // Tolerate a ```json fence around the object.
+  text = String(text).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
     const obj = JSON.parse(text);
     return obj && typeof obj === "object" && typeof obj.reply === "string" ? obj : null;

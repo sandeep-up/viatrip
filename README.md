@@ -91,7 +91,7 @@ See [server/.env.example](server/.env.example) and [client/.env.example](client/
 
 ### AI trip planner (optional)
 
-Set `ANTHROPIC_API_KEY` on the server to enable the "Yatra Guide" chat widget. Without it the widget stays hidden. See [AI_ASSISTANT_GUIDE.md](AI_ASSISTANT_GUIDE.md).
+Set `GEMINI_API_KEY` (free key from Google AI Studio) on the server to enable the "Yatra Guide" chat widget. Without it the widget stays hidden. See [AI_ASSISTANT_GUIDE.md](AI_ASSISTANT_GUIDE.md).
 
 ---
 

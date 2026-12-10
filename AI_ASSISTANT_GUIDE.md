@@ -8,7 +8,7 @@ A conversational spiritual-travel consultant on the public site. Visitors descri
 Floating widget (client/src/components/assistant)
    └─ POST /api/v1/assistant/chat  { messages: last ≤12 turns, page? }
         optionalAuth → rate limits → Joi validation
-        assistantService: Claude + read-only tools (≤4 rounds)
+        assistantService: AI model (Gemini by default) + read-only tools (≤4 rounds)
            tools → catalogService → Package / Destination / Hotel / SiteContent (active only, fixed projections)
         structured JSON answer → slugs checked against tool results → cards built from the DB
 ```
@@ -21,24 +21,33 @@ Floating widget (client/src/components/assistant)
 
 ## Setup
 
-1. Create an API key in the Anthropic Console (https://console.anthropic.com → Settings → API keys).
-2. On the API host (Render), set `ANTHROPIC_API_KEY`. Optionally adjust the variables below.
+The assistant runs on **Google Gemini's free tier** by default. Claude (Anthropic, paid) is also supported.
+
+1. Go to https://aistudio.google.com, sign in with a Google account and click **Get API key**. No card is needed for the free tier.
+2. On the API host (Render), set `GEMINI_API_KEY`. `AI_PROVIDER` already defaults to `gemini`.
 3. Redeploy the API. The client needs no new variables.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | — | Server-side secret. Blank = assistant disabled. |
-| `AI_PROVIDER` | `anthropic` | Provider adapter (`server/src/services/ai/`). |
-| `AI_MODEL` | `claude-opus-5-5` | Any Claude model ID. `claude-sonnet-5-5` / `claude-haiku-5-5` are cheaper. |
-| `AI_EFFORT` | `low` | `low` / `medium` / `high`. Low keeps chat fast and inexpensive. |
+| `AI_PROVIDER` | `gemini` | `gemini` (free tier) or `anthropic` (paid). |
+| `GEMINI_API_KEY` | — | Server-side secret for Gemini. Blank = assistant disabled. |
+| `ANTHROPIC_API_KEY` | — | Only when `AI_PROVIDER=anthropic`. |
+| `AI_MODEL` | `gemini-3.8-flash` / `claude-opus-5-5` | Any model ID of the chosen provider. |
 | `AI_MAX_TOKENS` | `4000` | Output cap per model call. |
-| `AI_TIMEOUT_MS` | `25000` | Per-call timeout (one retry). |
-| `AI_REFUSAL_FALLBACK` | `true` | Anthropic server-side fallback when a model declines. |
+| `AI_TIMEOUT_MS` | `25000` | Per-call timeout. |
+| `AI_EFFORT` | `low` | Anthropic only. |
+| `AI_REFUSAL_FALLBACK` | `true` | Anthropic only. |
 | `ASSISTANT_ENABLED` | `true` | Kill switch. |
 | `ASSISTANT_ANON_PER_MIN` | `8` | Guest messages per IP per minute. |
 | `ASSISTANT_ANON_PER_DAY` | `30` | Guest messages per IP per day. |
 | `ASSISTANT_USER_PER_DAY` | `60` | Signed-in user messages per day. |
-| `ASSISTANT_DAILY_MAX_REQUESTS` | `2000` | All callers combined per UTC day (cost circuit-breaker). |
+| `ASSISTANT_DAILY_MAX_REQUESTS` | `2000` | All callers combined per UTC day. |
+
+### Free-tier notes
+
+- Google's free tier has per-minute and per-day request limits. When they're hit, visitors see "The trip planner is busy right now", and the rest of the site is unaffected. One visitor message can use up to 5 model calls (tool lookups), so set `ASSISTANT_DAILY_MAX_REQUESTS` below your daily free quota divided by about 3.
+- On the free tier Google may use prompts and responses to improve its products. The assistant only sends trip questions and catalogue text, but you may want to mention this in the privacy policy. Moving to Google's paid tier removes that.
+- If `gemini-3.8-flash` is ever retired, set `AI_MODEL` to the current Flash model listed in Google AI Studio.
 
 ### Verify after deploy
 
@@ -52,7 +61,7 @@ curl -s -X POST https://<your-api>/api/v1/assistant/chat -H 'content-type: appli
 
 ## Security notes
 
-- API key read only in `server/src/config/env.js`; never sent to the browser; provider errors are logged server-side and replaced with friendly messages.
+- API keys read only in `server/src/config/env.js` (Gemini's goes in a request header, never the URL); never sent to the browser; provider errors are logged server-side and replaced with friendly messages.
 - Input: ≤12 turns, ≤1,000 chars per user message, ≤32 KB body, roles limited to `user`/`assistant`, unknown fields stripped, control characters removed.
 - Prompt injection: the model has only read-only tools; DB text is stripped of markup and passed as JSON data; the system prompt treats tool content as data; replies are rendered as plain text (no HTML, no model-generated links).
 - Rate limits use an in-memory store (correct for one API instance). If you scale to several instances, move them to a shared Redis store.

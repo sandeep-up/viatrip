@@ -1,5 +1,6 @@
 import env from "../../config/env.js";
 import { createAnthropicProvider } from "./anthropicProvider.js";
+import { createGeminiProvider } from "./geminiProvider.js";
 
 /**
  * AI provider factory. Everything outside this folder talks to the provider
@@ -7,6 +8,7 @@ import { createAnthropicProvider } from "./anthropicProvider.js";
  * case below — no changes to the assistant service.
  */
 const factories = {
+  gemini: () => createGeminiProvider(env.ai),
   anthropic: () => createAnthropicProvider(env.ai),
 };
 
