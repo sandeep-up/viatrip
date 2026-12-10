@@ -19,6 +19,7 @@ import couponRoutes from "./couponRoutes.js";
 import refundRoutes from "./refundRoutes.js";
 import hotelRoutes from "./hotelRoutes.js";
 import notificationRoutes from "./notificationRoutes.js";
+import assistantRoutes from "./assistantRoutes.js";
 
 const router = Router();
 
@@ -44,6 +45,7 @@ router.use("/guides",       guideRoutes);
 router.use("/site-content", siteContentRoutes);
 router.use("/uploads",      uploadRoutes);
 router.use("/admin",        adminRoutes);
+router.use("/assistant",    assistantRoutes); // AI trip planner (read-only)
 router.use("/",             miscRoutes); // /contact, /newsletter
 
 export default router;

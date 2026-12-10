@@ -94,6 +94,33 @@ const env = {
   },
 
   /**
+   * AI travel assistant — OPTIONAL.
+   * With no API key (or ASSISTANT_ENABLED=false) the chat endpoint answers 503
+   * and the widget hides itself; nothing else on the site is affected.
+   * The key is only ever read here and never sent to the client.
+   */
+  ai: {
+    provider: (process.env.AI_PROVIDER || "anthropic").toLowerCase(),
+    apiKey: process.env.ANTHROPIC_API_KEY || "",
+    model: process.env.AI_MODEL || "claude-opus-5-5",
+    effort: process.env.AI_EFFORT || "low",
+    maxTokens: Number(process.env.AI_MAX_TOKENS) || 4000,
+    timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 25_000,
+    // Server-side refusal fallback (Anthropic beta). Set to "false" to disable.
+    refusalFallback: process.env.AI_REFUSAL_FALLBACK !== "false",
+  },
+
+  assistant: {
+    enabled: process.env.ASSISTANT_ENABLED !== "false",
+    anonPerMinute: Number(process.env.ASSISTANT_ANON_PER_MIN) || 8,
+    anonPerDay: Number(process.env.ASSISTANT_ANON_PER_DAY) || 30,
+    userPerDay: Number(process.env.ASSISTANT_USER_PER_DAY) || 60,
+    // Hard ceiling across ALL callers per UTC day — a cost circuit-breaker
+    // against abuse spread over many IPs.
+    dailyMaxRequests: Number(process.env.ASSISTANT_DAILY_MAX_REQUESTS) || 2000,
+  },
+
+  /**
    * Kafka — OPTIONAL. Moves side effects (email, notifications, analytics)
    * off the request path. With no brokers configured, eventBus runs the same
    * handlers inline and behaviour is unchanged.

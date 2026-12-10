@@ -13,12 +13,14 @@
     "consumer": "node src/scripts/consumer.js",
     "consumer:dev": "nodemon src/scripts/consumer.js",
     "infra:up": "docker compose up -d",
-    "infra:down": "docker compose down"
+    "infra:down": "docker compose down",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "engines": {
     "node": ">=18.17"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "bcryptjs": "^2.4.3",
     "cloudinary": "^2.5.1",
     "cookie-parser": "^1.4.7",
